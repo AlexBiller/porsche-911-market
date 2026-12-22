@@ -299,16 +299,19 @@ function parseListingDate(text = '', nowMs = Date.now()) {
   if (/\b(?:listed\s+)?today\b/i.test(s)) return new Date(nowMs - 3600000).toISOString();
 
   const calMatch = s.match(
-    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/i
+    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,\s*(\d{4}))?\b/i
   );
   if (calMatch) {
     const month = MONTHS_MAP[calMatch[1].toLowerCase()];
     const day = parseInt(calMatch[2], 10);
     const nowDate = new Date(nowMs);
-    const year = calMatch[3] ? parseInt(calMatch[3], 10) : nowDate.getUTCFullYear();
+    const curYear = nowDate.getUTCFullYear();
+    const explicitYear = calMatch[3] ? parseInt(calMatch[3], 10) : null;
+    const validExplicit = explicitYear && explicitYear >= curYear - 2 && explicitYear <= curYear;
+    const year = validExplicit ? explicitYear : curYear;
     if (month != null && day >= 1 && day <= 31) {
       let dt = Date.UTC(year, month, day, 12, 0, 0);
-      if (!calMatch[3] && dt > nowMs + 3 * 86400000) {
+      if (!validExplicit && dt > nowMs + 3 * 86400000) {
         dt = Date.UTC(year - 1, month, day, 12, 0, 0);
       }
       return new Date(dt).toISOString();

@@ -617,7 +617,7 @@ async function scrapeAutoTempestBrowser(filters = {}) {
           if (!title || !isPorsche911(title, ad.text)) continue;
           const meta = parseListingMetadata(title, `${ad.text} ${ad.href}`);
 
-          const postedIso = parseListingDate(`${ad.dateText} ${ad.text}`, nowMs);
+          const postedIso = parseListingDate(ad.dateText, nowMs) || parseListingDate(ad.text, nowMs);
           const cleanKey = ad.href.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '_').slice(0, 70);
           const id = `autotempest:${cleanKey}`;
           const finalTrans = meta.transmission !== 'Unknown' ? meta.transmission : (q.forcedTrans || 'Unknown');
