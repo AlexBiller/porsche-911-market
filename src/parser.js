@@ -1,4 +1,5 @@
 const NON_CAR_PATTERNS = [
+  /^\s*(wanted|wtb|iso)\b/i,
   /\b(wheels?|rims?|tires?|seats?|steering\s+wheel|exhaust|bumper|spoiler|wing|headlights?|taillights?|engine\s+only|transmission\s+only|luggage|poster|sign|watch|book|manual\s+set|tool\s+kit|diecast|model\s+car|kiddie|pedal\s+car|memorabilia|clock|neon|banner|artwork|lithograph|brochure|parts?\s+lot|hardtop\s+only|fuchs\s+wheels?|bbs\s+wheels?)\b/i,
 ];
 
@@ -64,6 +65,38 @@ function inferGeneration(year, text = '') {
   if (year >= 1974 && year <= 1988) return 'G-Series';
   if (year >= 1964 && year <= 1973) return 'Longhood';
   return 'Unknown';
+}
+
+function inferSubgeneration(year, generation, text = '') {
+  const s = String(text);
+  // Explicit dot-subgen in title/text always wins
+  if (/\b992\.2\b/i.test(s)) return '992.2';
+  if (/\b992\.1\b/i.test(s)) return '992.1';
+  if (/\b991\.2\b/i.test(s)) return '991.2';
+  if (/\b991\.1\b/i.test(s)) return '991.1';
+  if (/\b997\.2\b/i.test(s)) return '997.2';
+  if (/\b997\.1\b/i.test(s)) return '997.1';
+  if (/\b996\.2\b/i.test(s)) return '996.2';
+  if (/\b996\.1\b/i.test(s)) return '996.1';
+
+  const gen = generation && generation !== 'Unknown' ? generation : inferGeneration(year, s);
+  if (gen === '992') {
+    if (year && year >= 2025) return '992.2';
+    return '992.1';
+  }
+  if (gen === '991') {
+    if (year && year >= 2017) return '991.2';
+    return '991.1';
+  }
+  if (gen === '997') {
+    if (year && year >= 2009) return '997.2';
+    return '997.1';
+  }
+  if (gen === '996') {
+    if (year && year >= 2002) return '996.2';
+    return '996.1';
+  }
+  return gen;
 }
 
 function parseModel(text = '', year = null) {
@@ -164,6 +197,7 @@ function parseListingMetadata(title, extraText = '', overrides = {}) {
   const combined = `${title || ''} ${extraText || ''}`;
   const year = overrides.year || parseYear(title) || parseYear(extraText);
   const generation = overrides.generation || inferGeneration(year, combined);
+  const subgeneration = overrides.subgeneration || inferSubgeneration(year, generation, combined);
   const model = overrides.model || parseModel(title, year) || parseModel(combined, year);
   const body_style = overrides.body_style || parseBodyStyle(title) || parseBodyStyle(combined);
   const transmission =
@@ -176,6 +210,7 @@ function parseListingMetadata(title, extraText = '', overrides = {}) {
   return {
     year,
     generation,
+    subgeneration,
     model,
     body_style,
     transmission,
@@ -184,14 +219,62 @@ function parseListingMetadata(title, extraText = '', overrides = {}) {
   };
 }
 
+function parseOriginalMsrp(text = '') {
+  const s = String(text);
+  // Pattern 1: "$184,140 total MSRP" or "$236k sticker" or "$184,140 window sticker"
+  const m1 = s.match(/\$\s*(\d{2,3},\d{3}|\d{3}k)\s*(?:total\s+|original\s+)?(?:msrp|sticker|window\s+sticker)/i);
+  if (m1) {
+    const raw = m1[1].toLowerCase().replace(/,/g, '');
+    const val = raw.endsWith('k') ? Math.round(parseFloat(raw) * 1000) : parseInt(raw, 10);
+    if (val >= 50000 && val <= 1500000) return val;
+  }
+  // Pattern 2: "MSRP of $184,140", "MSRP: $184,140", "window sticker: $184,140", "original MSRP $184k"
+  const m2 = s.match(/(?:original\s+|total\s+)?(?:msrp|window\s+sticker|sticker\s+price)[\s:of]*\$\s*(\d{2,3},\d{3}|\d{3}k)\b/i);
+  if (m2) {
+    const raw = m2[1].toLowerCase().replace(/,/g, '');
+    const val = raw.endsWith('k') ? Math.round(parseFloat(raw) * 1000) : parseInt(raw, 10);
+    if (val >= 50000 && val <= 1500000) return val;
+  }
+  return null;
+}
+
+function upgradeImageUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  let u = url.replace(/&amp;/g, '&').trim();
+  // Rennlist / Internet Brands CDN: /160x120/ -> /1000x750/
+  if (/ibsrv\.net\/gimg\//i.test(u)) {
+    u = u.replace(/\/\d+x\d+\//, '/1000x750/');
+  }
+  // duPont REGISTRY CloudFront: /cache/width_480/ -> /cache/width_1080/
+  if (/cloudfront\.net\/cache\/width_\d+\//i.test(u)) {
+    u = u.replace(/\/cache\/width_\d+\//i, '/cache/width_1080/');
+  }
+  // Bring a Trailer: ?w=470&h=318&crop=1 -> ?w=940&h=636&crop=1 (2x Retina)
+  if (/bringatrailer\.com\/wp-content\/uploads\//i.test(u)) {
+    u = u.replace(/([?&])w=\d+/, '$1w=940').replace(/([?&])h=\d+/, '$1h=636');
+  }
+  // PCarMarket / Basta CDN: width=500&quality=75 -> width=1000&quality=88
+  if (/basta\.app|pcarmarket\.com/i.test(u)) {
+    u = u.replace(/([?&])width=\d+/, '$1width=1000').replace(/([?&])quality=\d+/, '$1quality=88');
+  }
+  // Cars & Bids / Media CDNs with small resize param
+  if (/carsandbids\.com|cloudinary\.com|imgix\.net/i.test(u)) {
+    u = u.replace(/([?&])width=\d+/, '$1width=1000').replace(/([?&])w=\d+/, '$1w=1000');
+  }
+  return u;
+}
+
 module.exports = {
   isPorsche911,
   parseYear,
   inferGeneration,
+  inferSubgeneration,
   parseModel,
   parseBodyStyle,
   parseTransmission,
   parseMileage,
   parsePrice,
   parseListingMetadata,
+  parseOriginalMsrp,
+  upgradeImageUrl,
 };

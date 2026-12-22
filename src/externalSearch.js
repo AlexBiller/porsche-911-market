@@ -74,16 +74,47 @@ function buildExternalSearchLinks(filters = {}) {
   // Classic.com (Market benchmark & cross-auction aggregator)
   const classicUrl = `https://www.classic.com/m/porsche/911/?q=${q}`;
 
+  // TrueCar
+  const tcParams = new URLSearchParams();
+  if (yearMin) tcParams.set('yearLow', yearMin);
+  if (yearMax) tcParams.set('yearHigh', yearMax);
+  if (priceMin) tcParams.set('priceLow', priceMin);
+  if (priceMax) tcParams.set('priceHigh', priceMax);
+  if (maxMileage) tcParams.set('mileageHigh', maxMileage);
+  const truecarUrl = `https://www.truecar.com/used-cars-for-sale/listings/porsche/911/${tcParams.toString() ? `?${tcParams.toString()}` : ''}`;
+
+  // duPont REGISTRY
+  const dupontUrl = `https://www.dupontregistry.com/autos/results/porsche/911`;
+
+  // eBay Motors
+  const ebayParams = new URLSearchParams({ _nkw: queryParts.join(' '), _sop: '10' });
+  if (priceMin) ebayParams.set('_udlo', priceMin);
+  if (priceMax) ebayParams.set('_udhi', priceMax);
+  const ebayUrl = `https://www.ebay.com/sch/Cars-Trucks/6001/i.html?${ebayParams.toString()}`;
+
+  // Edmunds
+  const edmundsUrl = `https://www.edmunds.com/inventory/srp.html?make=porsche&model=911`;
+
   // Collecting Cars
   const collectingCarsUrl = `https://collectingcars.com/buy?query=${q}`;
 
   return [
+    {
+      key: 'porsche_finder',
+      name: 'Porsche Finder (US)',
+      category: 'Official Porsche CPO & Used',
+      url: 'https://finder.porsche.com/us/en-US/search/911?model=911',
+    },
+    { key: 'autotempest', name: 'AutoTempest', category: 'Meta-Aggregator', url: autotempestUrl },
     { key: 'autotrader', name: 'Autotrader', category: 'Dealer & Private', url: autotraderUrl },
     { key: 'cars_com', name: 'Cars.com', category: 'Dealer & Private', url: carsComUrl },
+    { key: 'cargurus', name: 'CarGurus', category: 'Dealer Market', url: cargurusUrl },
+    { key: 'truecar', name: 'TrueCar', category: 'Dealer & Price Comp', url: truecarUrl },
     { key: 'pca_mart', name: 'PCA Mart', category: 'Porsche Club', url: pcaUrl },
     { key: 'cars_and_bids', name: 'Cars & Bids', category: 'Enthusiast Auction', url: cbUrl },
-    { key: 'autotempest', name: 'AutoTempest', category: 'Meta-Aggregator', url: autotempestUrl },
-    { key: 'cargurus', name: 'CarGurus', category: 'Dealer Market', url: cargurusUrl },
+    { key: 'dupont_registry', name: 'duPont REGISTRY', category: 'Exotic & Luxury', url: dupontUrl },
+    { key: 'ebay_motors', name: 'eBay Motors', category: 'Auction & Classifieds', url: ebayUrl },
+    { key: 'edmunds', name: 'Edmunds', category: 'Dealer Inventory', url: edmundsUrl },
     { key: 'elferspot', name: 'Elferspot', category: 'Porsche Specialist', url: elferspotUrl },
     { key: 'classic_com', name: 'Classic.com', category: 'Sales Comps', url: classicUrl },
     { key: 'hemmings', name: 'Hemmings', category: 'Classic & Collector', url: hemmingsUrl },

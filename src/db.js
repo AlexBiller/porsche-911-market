@@ -78,6 +78,48 @@ function openDatabase(dbPath = DEFAULT_DB_PATH) {
       sales_count INTEGER DEFAULT 0,
       error TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS saved_garage (
+      listing_id TEXT PRIMARY KEY,
+      saved_at TEXT NOT NULL,
+      saved_price INTEGER,
+      target_price INTEGER,
+      status TEXT NOT NULL DEFAULT 'Watching',
+      notes TEXT DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS price_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      listing_id TEXT NOT NULL,
+      price INTEGER NOT NULL,
+      recorded_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_price_history_listing ON price_history(listing_id, recorded_at ASC);
+
+    CREATE TABLE IF NOT EXISTS email_alerts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      label TEXT NOT NULL,
+      filters_json TEXT NOT NULL,
+      frequency TEXT NOT NULL DEFAULT 'hourly',
+      active INTEGER DEFAULT 1,
+      created_at TEXT NOT NULL,
+      last_sent_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS alert_deliveries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      alert_id INTEGER NOT NULL,
+      email TEXT NOT NULL,
+      listing_id TEXT NOT NULL,
+      listing_title TEXT NOT NULL,
+      listing_url TEXT NOT NULL,
+      listing_price INTEGER,
+      value_score INTEGER,
+      delivery_status TEXT NOT NULL,
+      sent_at TEXT NOT NULL,
+      UNIQUE(alert_id, listing_id)
+    );
   `);
 
   return db;
@@ -154,6 +196,19 @@ function upsertListing(db, item) {
     now,
     item.raw_excerpt || null
   );
+
+  if (item.price != null && item.price > 0) {
+    const last = db
+      .prepare('SELECT price FROM price_history WHERE listing_id = ? ORDER BY id DESC LIMIT 1')
+      .get(item.id);
+    if (!last || last.price !== item.price) {
+      db.prepare('INSERT INTO price_history (listing_id, price, recorded_at) VALUES (?, ?, ?)').run(
+        item.id,
+        item.price,
+        now
+      );
+    }
+  }
 }
 
 function upsertCompletedSale(db, sale) {
@@ -232,6 +287,54 @@ function getLatestSyncBySource(db) {
   return rows.map((r) => ({ ...r }));
 }
 
+function saveToGarage(db, listingId, { target_price = null, status = 'Watching', notes = '' } = {}) {
+  const listing = db.prepare('SELECT id, price FROM listings WHERE id = ?').get(listingId);
+  if (!listing) return null;
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO saved_garage (listing_id, saved_at, saved_price, target_price, status, notes)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(listing_id) DO UPDATE SET
+      target_price = COALESCE(excluded.target_price, saved_garage.target_price),
+      status = COALESCE(excluded.status, saved_garage.status),
+      notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE saved_garage.notes END
+  `).run(listingId, now, listing.price != null ? listing.price : null, target_price, status, notes);
+  return { ...db.prepare('SELECT * FROM saved_garage WHERE listing_id = ?').get(listingId) };
+}
+
+function updateGarageEntry(db, listingId, { target_price, status, notes } = {}) {
+  const existing = db.prepare('SELECT * FROM saved_garage WHERE listing_id = ?').get(listingId);
+  if (!existing) return null;
+  const nextTarget = target_price !== undefined ? (target_price === '' || target_price === null ? null : Number(target_price)) : existing.target_price;
+  const nextStatus = status !== undefined && status ? String(status) : existing.status;
+  const nextNotes = notes !== undefined ? String(notes) : existing.notes;
+  db.prepare('UPDATE saved_garage SET target_price = ?, status = ?, notes = ? WHERE listing_id = ?').run(
+    nextTarget,
+    nextStatus,
+    nextNotes,
+    listingId
+  );
+  return { ...db.prepare('SELECT * FROM saved_garage WHERE listing_id = ?').get(listingId) };
+}
+
+function removeFromGarage(db, listingId) {
+  db.prepare('DELETE FROM saved_garage WHERE listing_id = ?').run(listingId);
+}
+
+function getGarageMap(db) {
+  const rows = db.prepare('SELECT * FROM saved_garage').all();
+  const map = new Map();
+  for (const r of rows) map.set(r.listing_id, { ...r });
+  return map;
+}
+
+function getPriceHistory(db, listingId) {
+  return db
+    .prepare('SELECT price, recorded_at FROM price_history WHERE listing_id = ? ORDER BY id ASC')
+    .all(listingId)
+    .map((r) => ({ ...r }));
+}
+
 module.exports = {
   openDatabase,
   upsertListing,
@@ -239,4 +342,9 @@ module.exports = {
   markStaleListingsInactive,
   recordSyncRun,
   getLatestSyncBySource,
+  saveToGarage,
+  updateGarageEntry,
+  removeFromGarage,
+  getGarageMap,
+  getPriceHistory,
 };

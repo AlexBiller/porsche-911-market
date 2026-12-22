@@ -3,29 +3,44 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>911 Market — Porsche 911 Price Tracker & Value Scorer</title>
+  <title>PORSCHE 911 MARKET — Live Price Tracker, Garage &amp; Comp Scorer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- Stuttgart Motorsport Top Accent Bar -->
+  <div class="stuttgart-stripe" aria-hidden="true"></div>
+
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-badge">911</span>
+        <div class="crest-mark" aria-hidden="true">
+          <span class="crest-num">911</span>
+        </div>
         <div>
-          <h1>911 Market</h1>
-          <p class="brand-sub">Live Porsche 911 Price Tracker &amp; Sales Comp Scorer</p>
+          <div class="brand-wordmark">PORSCHE <span class="brand-accent">911</span> MARKET</div>
+          <p class="brand-sub">STUTTGART INTELLIGENCE · LIVE MULTI-SITE TRACKER &amp; COMP SCORER</p>
         </div>
       </div>
 
       <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="listings" role="tab" aria-selected="true">Live Listings</button>
-        <button class="tab" data-tab="sales" role="tab" aria-selected="false">Sales Data &amp; Comps</button>
-        <button class="tab" data-tab="sites" role="tab" aria-selected="false">All Sites</button>
+        <button class="tab active" data-tab="listings" role="tab" aria-selected="true">Live Market</button>
+        <button class="tab" data-tab="garage" role="tab" aria-selected="false">
+          My Garage <span class="tab-count" id="garage-tab-count">0</span>
+        </button>
+        <button class="tab" data-tab="sales" role="tab" aria-selected="false">Sales Comps</button>
+        <button class="tab" data-tab="alerts" role="tab" aria-selected="false">
+          Alerts <span class="tab-count" id="alerts-tab-count">0</span>
+        </button>
+        <button class="tab" data-tab="sites" role="tab" aria-selected="false">Sources</button>
       </nav>
 
       <div class="topbar-actions">
-        <button id="btn-add-listing" class="btn btn-secondary">+ Track Listing</button>
-        <button id="btn-sync" class="btn btn-primary">
+        <button id="btn-open-alert" class="btn btn-gold">✉ Email Alert</button>
+        <button id="btn-add-listing" class="btn btn-secondary">+ Track Car</button>
+        <button id="btn-sync" class="btn btn-primary" title="Auto-refreshes every 60 minutes">
           <span class="sync-dot"></span>
           <span id="sync-label">Refresh Live</span>
         </button>
@@ -34,52 +49,136 @@
   </header>
 
   <main class="container">
-    <!-- KPI Summary Strip -->
-    <section class="kpi-strip" aria-label="Market summary">
-      <div class="kpi-card">
-        <span class="kpi-label">Matching 911s</span>
-        <strong class="kpi-value" id="kpi-matching">—</strong>
+    <!-- Editorial Studio Hero Banner (Behance Porsche 911 Aesthetic) -->
+    <section class="hero-telemetry">
+      <div class="hero-studio-top">
+        <span class="hero-eyebrow">LIVE MARKET INTELLIGENCE · US &amp; AUCTIONS</span>
+        <span class="hero-eyebrow">HOURLY SYNC · COMP VALUATION</span>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Posted Today</span>
-        <strong class="kpi-value accent-green" id="kpi-new-today">—</strong>
+      <div class="hero-wordmark-bg" aria-hidden="true">PORSCHE</div>
+      <div class="hero-bg-silhouette" aria-hidden="true">
+        <!-- Classic Air-Cooled Porsche 911 (G-Series / Carrera Ducktail) Profile Outline -->
+        <svg viewBox="0 0 760 210" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- Ground line -->
+          <line x1="28" y1="184" x2="732" y2="184" stroke="currentColor" stroke-width="1.2" opacity="0.35" />
+          <!-- Classic 911 Body Outline with Rear Ducktail Spoiler & Sloping Nose -->
+          <path d="M54 152
+                   L48 144 C46 136, 50 124, 62 118
+                   L74 114
+                   C78 102, 82 94, 92 92
+                   L132 98
+                   C176 74, 232 48, 314 44
+                   C382 41, 434 52, 488 86
+                   C542 94, 616 96, 668 102
+                   C684 104, 696 108, 704 116
+                   C714 126, 716 140, 710 152
+                   L656 154
+                   A46 46 0 0 0 564 154
+                   L242 154
+                   A46 46 0 0 0 150 154
+                   L54 152 Z"
+                stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" />
+          <!-- Classic Round Headlight Pod (Front Right) -->
+          <path d="M666 103 C682 100, 694 106, 696 116 C688 119, 676 118, 666 114" stroke="currentColor" stroke-width="1.8" />
+          <!-- Iconic 911 Side Window Greenhouse (Quarter Window + Door Glass) -->
+          <path d="M196 92 C238 64, 286 52, 336 52 C384 52, 432 64, 470 90 L196 92 Z" stroke="currentColor" stroke-width="1.6" opacity="0.72" />
+          <line x1="342" y1="53" x2="348" y2="91" stroke="currentColor" stroke-width="1.4" opacity="0.6" />
+          <!-- Door Seam & Classic Handle -->
+          <path d="M294 94 L290 148 M472 93 L478 148" stroke="currentColor" stroke-width="1.1" opacity="0.38" />
+          <line x1="306" y1="106" x2="328" y2="106" stroke="currentColor" stroke-width="1.8" opacity="0.7" />
+          <!-- Rear Accordion Bumper & Tail Light Accent -->
+          <rect x="52" y="130" width="24" height="10" rx="2" stroke="currentColor" stroke-width="1.4" opacity="0.6" />
+          <!-- Rear Wheel (Classic 5-Spoke Fuchs) -->
+          <circle cx="196" cy="154" r="34" stroke="currentColor" stroke-width="2.2" />
+          <circle cx="196" cy="154" r="22" stroke="currentColor" stroke-width="1.4" opacity="0.75" />
+          <circle cx="196" cy="154" r="6" stroke="currentColor" stroke-width="1.4" />
+          <path d="M196 132 L196 148 M217 147 L202 152 M209 172 L200 159 M183 172 L192 159 M175 147 L190 152" stroke="currentColor" stroke-width="2" opacity="0.65" />
+          <!-- Front Wheel (Classic 5-Spoke Fuchs) -->
+          <circle cx="610" cy="154" r="34" stroke="currentColor" stroke-width="2.2" />
+          <circle cx="610" cy="154" r="22" stroke="currentColor" stroke-width="1.4" opacity="0.75" />
+          <circle cx="610" cy="154" r="6" stroke="currentColor" stroke-width="1.4" />
+          <path d="M610 132 L610 148 M631 147 L616 152 M623 172 L614 159 M597 172 L606 159 M589 147 L604 152" stroke="currentColor" stroke-width="2" opacity="0.65" />
+        </svg>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Median Price</span>
-        <strong class="kpi-value" id="kpi-median">—</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Avg Value Score</span>
-        <strong class="kpi-value" id="kpi-score">—</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Sales Comps Analyzed</span>
-        <strong class="kpi-value" id="kpi-sales">—</strong>
+      <div class="kpi-strip" aria-label="Market telemetry">
+        <div class="kpi-card">
+          <span class="kpi-label">Matching 911s</span>
+          <strong class="kpi-value" id="kpi-matching">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Posted Today</span>
+          <strong class="kpi-value accent-green" id="kpi-new-today">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Median Price</span>
+          <strong class="kpi-value" id="kpi-median">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Avg Value Score</span>
+          <strong class="kpi-value accent-gold" id="kpi-score">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Sales Comps</span>
+          <strong class="kpi-value" id="kpi-sales">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">My Garage</span>
+          <strong class="kpi-value accent-red" id="kpi-saved">0</strong>
+        </div>
       </div>
     </section>
 
-    <!-- TAB 1: LIVE LISTINGS -->
+    <!-- TAB 1: LIVE MARKET -->
     <section id="tab-listings" class="tab-panel active">
-      <!-- Generation Quick Pills -->
-      <div class="gen-bar">
-        <span class="gen-label">Generation:</span>
-        <div class="gen-pills" id="gen-pills">
-          <button class="pill active" data-gen="">All 911s</button>
-          <button class="pill" data-gen="992">992</button>
-          <button class="pill" data-gen="991">991</button>
-          <button class="pill" data-gen="997">997</button>
-          <button class="pill" data-gen="996">996</button>
-          <button class="pill" data-gen="993">993</button>
-          <button class="pill" data-gen="964">964</button>
-          <button class="pill" data-gen="G-Series">G-Series</button>
-          <button class="pill" data-gen="Longhood">Longhood</button>
-        </div>
-      </div>
-
-      <!-- Primary Filter Panel -->
       <div class="filter-panel">
+        <!-- Row 1: Multi-select Generations / Sub-generations -->
+        <div class="pill-row">
+          <span class="pill-row-label">Generations <small>(multi-select)</small></span>
+          <div class="pill-group" id="gen-pills">
+            <button class="pill" data-gen="992.2">992.2</button>
+            <button class="pill" data-gen="992.1">992.1</button>
+            <button class="pill" data-gen="991.2">991.2</button>
+            <button class="pill" data-gen="991.1">991.1</button>
+            <button class="pill" data-gen="997.2">997.2</button>
+            <button class="pill" data-gen="997.1">997.1</button>
+            <button class="pill" data-gen="996.2">996.2</button>
+            <button class="pill" data-gen="996.1">996.1</button>
+            <button class="pill" data-gen="993">993</button>
+            <button class="pill" data-gen="964">964</button>
+            <button class="pill" data-gen="G-Series">G-Series</button>
+            <button class="pill" data-gen="Longhood">Longhood</button>
+          </div>
+        </div>
+
+        <!-- Row 2: Multi-select Body Styles + Quick Trim Family Pills -->
+        <div class="pill-row split-row">
+          <div class="pill-subrow">
+            <span class="pill-row-label">Body Styles <small>(multi-select)</small></span>
+            <div class="pill-group" id="body-pills">
+              <button class="pill" data-body="Coupe">Coupe</button>
+              <button class="pill" data-body="Cabriolet">Cabriolet</button>
+              <button class="pill" data-body="Targa">Targa</button>
+              <button class="pill" data-body="Speedster">Speedster</button>
+            </div>
+          </div>
+
+          <div class="pill-subrow">
+            <span class="pill-row-label">Quick Trims <small>(multi-select)</small></span>
+            <div class="pill-group" id="trim-family-pills">
+              <button class="pill pill-gold" data-model="S">S (C2S / C4S / Targa 4S)</button>
+              <button class="pill pill-gold" data-model="GTS">GTS (All GTS)</button>
+              <button class="pill pill-gold" data-model="Turbo">Turbo</button>
+              <button class="pill pill-gold" data-model="Turbo S">Turbo S</button>
+              <button class="pill pill-gold" data-model="GT3">GT3</button>
+              <button class="pill pill-gold" data-model="GT3 Touring">GT3 Touring</button>
+              <button class="pill pill-gold" data-model="GT3 RS">GT3 RS</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Dropdowns & Numeric Ranges -->
         <div class="filter-grid">
-          <div class="field field-year-range">
+          <div class="field">
             <label>Year Range</label>
             <div class="pair-inputs">
               <select id="filter-year-min" aria-label="Minimum Year">
@@ -92,22 +191,10 @@
             </div>
           </div>
 
-          <div class="field">
-            <label for="filter-model">Model</label>
-            <select id="filter-model">
-              <option value="">All Models</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="filter-body">Body Style</label>
-            <select id="filter-body">
-              <option value="">All Body Styles</option>
-              <option value="Coupe">Coupe</option>
-              <option value="Cabriolet">Cabriolet</option>
-              <option value="Targa">Targa</option>
-              <option value="Speedster">Speedster</option>
-            </select>
+          <div class="field multi-dropdown-wrap">
+            <label>Models <small>(multi-select)</small></label>
+            <button type="button" id="model-dropdown-btn" class="multi-btn">All Models ▾</button>
+            <div id="model-dropdown-menu" class="multi-menu hidden"></div>
           </div>
 
           <div class="field">
@@ -133,7 +220,7 @@
             </select>
           </div>
 
-          <div class="field field-price-range">
+          <div class="field">
             <label>Price Range ($)</label>
             <div class="pair-inputs">
               <input type="number" id="filter-price-min" placeholder="Min $" step="5000" min="0" />
@@ -145,7 +232,7 @@
 
         <div class="filter-toolbar">
           <div class="toolbar-left">
-            <input type="search" id="filter-q" class="search-input" placeholder="Search trim, color, city, VIN..." />
+            <input type="search" id="filter-q" class="search-input" placeholder="Search trim, PTS color, city, VIN..." />
             <select id="filter-source" aria-label="Source">
               <option value="">All Live Sources</option>
             </select>
@@ -168,14 +255,14 @@
               <option value="mileage_asc">Lowest Mileage</option>
               <option value="dom_desc">Longest on Market</option>
             </select>
-            <button id="btn-reset" class="btn btn-ghost">Reset</button>
+            <button id="btn-reset" class="btn btn-ghost">Reset Filters</button>
           </div>
         </div>
       </div>
 
-      <!-- Quick External Marketplace Strip (carries active filters!) -->
+      <!-- External Marketplace Strip -->
       <div class="external-strip">
-        <span class="external-strip-label">Also search these sites with your exact filters:</span>
+        <span class="external-strip-label">Open your exact search on:</span>
         <div id="external-strip-links" class="external-chips"></div>
       </div>
 
@@ -183,17 +270,35 @@
       <div id="listings-grid" class="listings-grid"></div>
       <div id="empty-state" class="empty-state hidden">
         <h3>No 911 listings match these exact filters</h3>
-        <p>Try widening your year, mileage, or price range — or launch your filtered search on Autotrader, Cars.com, PCA Mart, and Cars &amp; Bids above.</p>
-        <button id="btn-empty-reset" class="btn btn-secondary">Reset Filters</button>
+        <p>Try widening your generation, trim, mileage, or price filters — or set an <strong>Email Alert</strong> so we notify you the hour a matching 911 hits the market.</p>
+        <div style="display:flex;gap:0.5rem;justify-content:center;margin-top:0.75rem;">
+          <button id="btn-empty-alert" class="btn btn-gold">✉ Create Alert for This Search</button>
+          <button id="btn-empty-reset" class="btn btn-secondary">Reset Filters</button>
+        </div>
       </div>
     </section>
 
-    <!-- TAB 2: SALES DATA & COMPS -->
+    <!-- TAB 2: MY GARAGE (PERSISTENT WATCHLIST) -->
+    <section id="tab-garage" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>My Garage — Saved &amp; Tracked 911s</h2>
+          <p class="muted">Persisted in SQLite. Tracks price drops, bid changes, target prices, and your personal PPI / seller notes.</p>
+        </div>
+      </div>
+      <div id="garage-grid" class="garage-grid"></div>
+      <div id="garage-empty" class="empty-state hidden">
+        <h3>Your Garage is empty</h3>
+        <p>Click the heart icon on any Porsche 911 in Live Market to save it here, track price changes, and add notes.</p>
+      </div>
+    </section>
+
+    <!-- TAB 3: SALES COMPS -->
     <section id="tab-sales" class="tab-panel">
       <div class="section-header">
         <div>
           <h2>Porsche 911 Sales Benchmarks</h2>
-          <p class="muted">Real completed auction results powering the Value Score engine.</p>
+          <p class="muted">Completed auction results from Bring a Trailer &amp; Cars &amp; Bids powering the Value Score engine.</p>
         </div>
         <div class="sales-filters">
           <select id="sales-filter-gen">
@@ -238,20 +343,53 @@
       </div>
     </section>
 
-    <!-- TAB 3: ALL SITES & SYNC STATUS -->
+    <!-- TAB 4: EMAIL ALERTS -->
+    <section id="tab-alerts" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>Saved Search &amp; Email Alerts</h2>
+          <p class="muted" id="alerts-subtitle">Checked automatically on every hourly refresh across all live sources.</p>
+        </div>
+        <button id="btn-alerts-new" class="btn btn-gold">+ New Email Alert from Current Filters</button>
+      </div>
+
+      <div id="smtp-banner" class="smtp-banner hidden"></div>
+
+      <h3 class="subhead">Active Alerts</h3>
+      <div id="alerts-list" class="alerts-grid"></div>
+
+      <h3 class="subhead">Recent Matched Alert History</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Vehicle</th>
+              <th>Email</th>
+              <th>Price</th>
+              <th>Value Score</th>
+              <th>Status</th>
+              <th>Matched</th>
+            </tr>
+          </thead>
+          <tbody id="deliveries-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 5: SOURCES & HOURLY SYNC -->
     <section id="tab-sites" class="tab-panel">
       <div class="section-header">
         <div>
-          <h2>Live Synced Sources</h2>
-          <p class="muted">Automatically scraped and persisted to SQLite with Days on Market tracking.</p>
+          <h2>Live Synced Sources (Hourly Auto-Refresh)</h2>
+          <p class="muted">HTTP + headless Chrome browser scrapers refresh every 60 minutes and persist to SQLite.</p>
         </div>
       </div>
       <div id="live-sources-grid" class="sources-grid"></div>
 
       <div class="section-header" style="margin-top: 2rem;">
         <div>
-          <h2>Filtered External Marketplaces</h2>
-          <p class="muted">Sites with bot protection or member logins — click any card to open with your current filters pre-applied, or use "+ Track Listing" to score any car you find there.</p>
+          <h2>Direct Filtered Marketplace Launchers</h2>
+          <p class="muted">Click any marketplace to open it with your active Year, Model, Body Style, Transmission, Mileage, and Price filters pre-applied.</p>
         </div>
       </div>
       <div id="external-sites-grid" class="sources-grid"></div>
@@ -280,7 +418,7 @@
         <button id="btn-close-modal" class="icon-btn" aria-label="Close">&times;</button>
       </div>
       <form id="add-listing-form" class="modal-form">
-        <p class="muted">Found a 911 on Autotrader, Cars.com, PCA Mart, or Cars &amp; Bids? Add it here to score it against live sales comps and track its Days on Market.</p>
+        <p class="muted">Add a 911 from any marketplace to score it against live sales comps, save it to My Garage, and track Days on Market.</p>
         <div class="form-row">
           <div class="field">
             <label for="add-source">Site / Source</label>
@@ -307,7 +445,7 @@
         </div>
         <div class="field">
           <label for="add-title">Listing Title</label>
-          <input type="text" id="add-title" required placeholder="e.g. 2018 Porsche 911 Carrera GTS Coupe 7-Speed Manual" />
+          <input type="text" id="add-title" required placeholder="e.g. 2018 Porsche 911 Carrera GTS Cabriolet 7-Speed Manual" />
         </div>
         <div class="field">
           <label for="add-url">Listing URL</label>
@@ -340,15 +478,57 @@
         </div>
         <div class="modal-actions">
           <button type="button" id="btn-cancel-modal" class="btn btn-ghost">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save &amp; Compute Value Score</button>
+          <button type="submit" class="btn btn-primary">Save &amp; Compute Score</button>
         </div>
       </form>
     </div>
   </div>
 
-  <footer style="max-width:1400px;margin:2rem auto 1.5rem;padding:0 1.25rem;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:0.78rem;border-top:1px solid var(--border);padding-top:1rem;">
-    <span>911 Market · Live Porsche 911 Price Tracker &amp; Comp Scorer</span>
-    <a href="https://app.devin.ai/sessions/d7f9a35fb011451dbf1607541b38d79f" target="_blank" rel="noopener noreferrer" style="color:var(--muted);text-decoration:none;">Request changes ↗</a>
+  <!-- Email Alert Modal -->
+  <div id="alert-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="alert-modal-title">
+      <div class="modal-header">
+        <h2 id="alert-modal-title">Create Hourly 911 Email Alert</h2>
+        <button id="btn-close-alert-modal" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="alert-form" class="modal-form">
+        <div class="alert-filter-preview" id="alert-filter-preview"></div>
+        <div class="field">
+          <label for="alert-email">Your Email Address</label>
+          <input type="email" id="alert-email" required placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="alert-label">Alert Name</label>
+          <input type="text" id="alert-label" required placeholder="e.g. 991.2 / 992.1 Cab or Targa S / GTS" />
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="alert-min-score">Min Value Score (Optional)</label>
+            <select id="alert-min-score">
+              <option value="">Any Score</option>
+              <option value="75">75+ (Good Value &amp; up)</option>
+              <option value="85">85+ (Great Value only)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="alert-freq">Check Cadence</label>
+            <select id="alert-freq">
+              <option value="hourly">Every Hour (Auto-Sync)</option>
+              <option value="daily">Daily Digest</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-alert-modal" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-gold">Save Email Alert</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <span>PORSCHE 911 MARKET · HOURLY LIVE SYNC · STUTTGART EDITION</span>
+    <a href="https://app.devin.ai/sessions/d7f9a35fb011451dbf1607541b38d79f" target="_blank" rel="noopener noreferrer">Request changes ↗</a>
   </footer>
 
   <div id="toast" class="toast hidden"></div>

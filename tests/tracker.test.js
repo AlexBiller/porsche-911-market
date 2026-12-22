@@ -1,6 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isPorsche911, parseListingMetadata } = require('../src/parser');
+const {
+  isPorsche911,
+  parseListingMetadata,
+  inferSubgeneration,
+  parseOriginalMsrp,
+  upgradeImageUrl,
+} = require('../src/parser');
 const { scoreListing, computeDaysOnMarket } = require('../src/scoring');
 const { openDatabase, upsertListing, upsertCompletedSale } = require('../src/db');
 const { createApp } = require('../src/server');
@@ -202,7 +208,62 @@ test('API filters by year range, model, body, trans, mileage, price and sorts ne
     assert.equal(created.listing.model, 'Carrera T');
     assert.equal(created.listing.transmission, 'Manual');
     assert.ok(created.listing.value_score > 0);
+
+    // Multi-select OR within category, AND across categories (991.2 or 992.1 + Cabriolet or Coupe + S or GTS)
+    const multi = await fetch(
+      `http://127.0.0.1:${port}/api/listings?generations=991.2,992.1&bodyStyles=Cabriolet,Coupe&models=S,GTS`
+    ).then((r) => r.json());
+    assert.equal(multi.listings.length, 2);
+
+    // Garage save, update, read, delete
+    const saved = await fetch(`http://127.0.0.1:${port}/api/garage/test%3Anewer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'Watching', target_price: 140000, notes: 'Ask for DME report' }),
+    }).then((r) => r.json());
+    assert.equal(saved.saved, true);
+
+    const garage = await fetch(`http://127.0.0.1:${port}/api/garage`).then((r) => r.json());
+    assert.equal(garage.total, 1);
+    assert.equal(garage.items[0].garage.notes, 'Ask for DME report');
+
+    // Alerts create & list
+    const alertRes = await fetch(`http://127.0.0.1:${port}/api/alerts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'driver@example.com',
+        label: '991.2 / 992.1 S or GTS',
+        filters: { generations: ['991.2', '992.1'], models: ['S', 'GTS'], bodyStyles: ['Cabriolet', 'Targa'] },
+      }),
+    }).then((r) => r.json());
+    assert.ok(alertRes.alert.id);
+    const alertsList = await fetch(`http://127.0.0.1:${port}/api/alerts`).then((r) => r.json());
+    assert.equal(alertsList.alerts.length, 1);
   } finally {
     server.close();
   }
+});
+
+test('subgeneration, original MSRP, and high-res image URL upgrading work', () => {
+  assert.equal(inferSubgeneration(2018, '991', '2018 Porsche 911 Carrera GTS'), '991.2');
+  assert.equal(inferSubgeneration(2022, '992', '2022 Porsche 911 Carrera S'), '992.1');
+  assert.equal(inferSubgeneration(2025, '992', '2025 Porsche 911 Carrera GTS'), '992.2');
+
+  assert.equal(parseOriginalMsrp('2023 911 GTS — $184,140 total MSRP (window sticker included)'), 184140);
+  assert.equal(parseOriginalMsrp('$236k sticker Exclusive Manufaktur interior'), 236000);
+  assert.equal(parseOriginalMsrp('Original MSRP: $172,450'), 172450);
+
+  assert.equal(
+    upgradeImageUrl('https://cimg1.ibsrv.net/gimg/rennlist.com-vbulletin/160x120/img.jpg'),
+    'https://cimg1.ibsrv.net/gimg/rennlist.com-vbulletin/1000x750/img.jpg'
+  );
+  assert.equal(
+    upgradeImageUrl('https://bringatrailer.com/wp-content/uploads/2026/photo.jpg?w=470&h=318'),
+    'https://bringatrailer.com/wp-content/uploads/2026/photo.jpg?w=940&h=636'
+  );
+  assert.equal(
+    upgradeImageUrl('https://d2ujs0u2ekt0bo.cloudfront.net/cache/width_480/car/photo.webp'),
+    'https://d2ujs0u2ekt0bo.cloudfront.net/cache/width_1080/car/photo.webp'
+  );
 });

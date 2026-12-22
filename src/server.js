@@ -1,21 +1,34 @@
 const path = require('node:path');
 const crypto = require('node:crypto');
 const express = require('express');
-const { openDatabase, upsertListing, getLatestSyncBySource } = require('./db');
+const {
+  openDatabase,
+  upsertListing,
+  getLatestSyncBySource,
+  saveToGarage,
+  updateGarageEntry,
+  removeFromGarage,
+  getGarageMap,
+  getPriceHistory,
+} = require('./db');
 const { syncAllSources } = require('./scrapers');
 const { scoreListing, findCompsForListing } = require('./scoring');
-const { parseListingMetadata } = require('./parser');
+const { parseListingMetadata, inferSubgeneration, parseOriginalMsrp, upgradeImageUrl } = require('./parser');
 const { buildExternalSearchLinks } = require('./externalSearch');
+const { isSmtpConfigured, processAlertsForListings } = require('./alerts');
 
 const SOURCE_DISPLAY_NAMES = {
   bringatrailer: 'Bring a Trailer',
   porsche_finder: 'Porsche Finder',
   rennlist: 'Rennlist',
   pcarmarket: 'PCarMarket',
+  autotempest: 'AutoTempest',
   autotrader: 'Autotrader',
   cars_com: 'Cars.com',
   pca_mart: 'PCA Mart',
   cars_and_bids: 'Cars & Bids',
+  truecar: 'TrueCar',
+  dupont_registry: 'duPont REGISTRY',
   cargurus: 'CarGurus',
   hemmings: 'Hemmings',
   elferspot: 'Elferspot',
@@ -48,8 +61,11 @@ function createApp(db) {
       yearMin,
       yearMax,
       generation,
+      generations: generationsParam,
       model,
+      models: modelsParam,
       bodyStyle,
+      bodyStyles: bodyStylesParam,
       transmission,
       maxMileage,
       priceMin,
@@ -60,17 +76,44 @@ function createApp(db) {
       sort = 'newest',
     } = req.query;
 
+    const parseCsv = (val) =>
+      String(val || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    const selectedGens = new Set([...parseCsv(generation), ...parseCsv(generationsParam)]);
+    const selectedModels = new Set([...parseCsv(model), ...parseCsv(modelsParam)]);
+    const selectedBodies = new Set([...parseCsv(bodyStyle), ...parseCsv(bodyStylesParam)]);
+
     const allActive = loadAllActive();
     const allSales = loadAllSales();
+    const garageMap = getGarageMap(db);
 
     // Score every active listing against the full sales & active comp universe
-    const scored = allActive.map((l) => scoreListing(l, allSales, allActive));
+    const scored = allActive.map((l) => {
+      const s = scoreListing(l, allSales, allActive);
+      const g = garageMap.get(l.id) || null;
+      const subgeneration = inferSubgeneration(l.year, l.generation, `${l.title} ${l.raw_excerpt || ''}`);
+      const originalMsrp =
+        parseOriginalMsrp(`${l.title} ${l.raw_excerpt || ''}`) ||
+        (l.price_label === 'MSRP' ? l.price : null);
+      return {
+        ...s,
+        image_url: upgradeImageUrl(s.image_url),
+        subgeneration,
+        original_msrp: originalMsrp,
+        is_saved: Boolean(g),
+        garage: g,
+      };
+    });
 
     // Build filter option lists from full active inventory
     const models = [...new Set(scored.map((l) => l.model).filter(Boolean))].sort();
-    const generations = ['992', '991', '997', '996', '993', '964', 'G-Series', 'Longhood'].filter(
-      (g) => scored.some((l) => l.generation === g)
-    );
+    const subgenOrder = [
+      '992.2', '992.1', '991.2', '991.1', '997.2', '997.1', '996.2', '996.1', '993', '964', 'G-Series', 'Longhood',
+    ];
+    const generations = subgenOrder.filter((g) => scored.some((l) => l.subgeneration === g || l.generation === g));
     const sources = [...new Set(scored.map((l) => l.source))].map((s) => ({
       key: s,
       name: SOURCE_DISPLAY_NAMES[s] || s,
@@ -85,12 +128,23 @@ function createApp(db) {
     const pMax = priceMax ? parseInt(priceMax, 10) : null;
     const queryLower = q ? String(q).trim().toLowerCase() : '';
 
+    const matchesSelectedModel = (itemModel) => {
+      if (selectedModels.size === 0) return true;
+      if (selectedModels.has(itemModel)) return true;
+      // Support family shorthands if selected
+      if (selectedModels.has('S') && ['Carrera S', 'Carrera 4S', 'Targa 4S'].includes(itemModel)) return true;
+      if (selectedModels.has('GTS') && ['Carrera GTS', 'Carrera 4 GTS', 'Targa 4 GTS'].includes(itemModel)) return true;
+      return false;
+    };
+
     const filtered = scored.filter((item) => {
       if (yMin && (!item.year || item.year < yMin)) return false;
       if (yMax && (!item.year || item.year > yMax)) return false;
-      if (generation && item.generation !== generation) return false;
-      if (model && item.model !== model) return false;
-      if (bodyStyle && item.body_style !== bodyStyle) return false;
+      if (selectedGens.size > 0 && !selectedGens.has(item.subgeneration) && !selectedGens.has(item.generation)) {
+        return false;
+      }
+      if (!matchesSelectedModel(item.model)) return false;
+      if (selectedBodies.size > 0 && !selectedBodies.has(item.body_style)) return false;
       if (transmission && item.transmission !== transmission) return false;
       if (miMax != null && !Number.isNaN(miMax)) {
         if (item.mileage == null || item.mileage > miMax) return false;
@@ -104,7 +158,7 @@ function createApp(db) {
       if (source && item.source !== source) return false;
       if (listingType && item.listing_type !== listingType) return false;
       if (queryLower) {
-        const hay = `${item.title} ${item.location || ''} ${item.exterior_color || ''} ${item.vin || ''} ${item.model || ''} ${item.generation || ''}`.toLowerCase();
+        const hay = `${item.title} ${item.location || ''} ${item.exterior_color || ''} ${item.vin || ''} ${item.model || ''} ${item.generation || ''} ${item.subgeneration || ''}`.toLowerCase();
         if (!hay.includes(queryLower)) return false;
       }
       return true;
@@ -151,6 +205,7 @@ function createApp(db) {
         median_price: medianPrice,
         avg_value_score: avgValueScore,
         new_today: filtered.filter((i) => i.days_on_market === 0).length,
+        saved_count: garageMap.size,
       },
       filter_options: {
         models,
@@ -174,19 +229,88 @@ function createApp(db) {
     const id = req.params.id;
     const allActive = loadAllActive();
     const allSales = loadAllSales();
-    const target = allActive.find((l) => l.id === id);
-    if (!target) {
+    const rawTarget = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+    if (!rawTarget) {
       return res.status(404).json({ error: 'Listing not found' });
     }
-    const scored = scoreListing(target, allSales, allActive);
+    const target = { ...rawTarget };
+    const garageMap = getGarageMap(db);
+    const g = garageMap.get(target.id) || null;
+    const scored = {
+      ...scoreListing(target, allSales, allActive),
+      image_url: upgradeImageUrl(target.image_url),
+      subgeneration: inferSubgeneration(target.year, target.generation, `${target.title} ${target.raw_excerpt || ''}`),
+      original_msrp: parseOriginalMsrp(`${target.title} ${target.raw_excerpt || ''}`) || (target.price_label === 'MSRP' ? target.price : null),
+      is_saved: Boolean(g),
+      garage: g,
+    };
     const { usedSales, usedPeers, compScope } = findCompsForListing(target, allSales, allActive);
+    const priceHistory = getPriceHistory(db, target.id);
 
     res.json({
       listing: scored,
       comp_scope: compScope,
       completed_sales: usedSales.slice(0, 12),
       active_peers: usedPeers.slice(0, 8).map((p) => scoreListing(p, allSales, allActive)),
+      price_history: priceHistory,
     });
+  });
+
+  // Persistent My Garage watchlist endpoints
+  app.get('/api/garage', (_req, res) => {
+    const allActive = loadAllActive();
+    const allSales = loadAllSales();
+    const rows = db
+      .prepare(`
+        SELECT l.*, g.saved_at, g.saved_price, g.target_price, g.status AS garage_status, g.notes AS garage_notes
+        FROM saved_garage g
+        INNER JOIN listings l ON l.id = g.listing_id
+        ORDER BY g.saved_at DESC
+      `)
+      .all()
+      .map((r) => ({ ...r }));
+
+    const items = rows.map((row) => {
+      const scored = scoreListing(row, allSales, allActive);
+      const priceChange =
+        row.saved_price != null && row.price != null ? row.price - row.saved_price : null;
+      return {
+        ...scored,
+        image_url: upgradeImageUrl(scored.image_url),
+        subgeneration: inferSubgeneration(row.year, row.generation, `${row.title} ${row.raw_excerpt || ''}`),
+        original_msrp: parseOriginalMsrp(`${row.title} ${row.raw_excerpt || ''}`) || (row.price_label === 'MSRP' ? row.price : null),
+        is_saved: true,
+        garage: {
+          listing_id: row.id,
+          saved_at: row.saved_at,
+          saved_price: row.saved_price,
+          target_price: row.target_price,
+          status: row.garage_status,
+          notes: row.garage_notes || '',
+          price_change: priceChange,
+        },
+        price_history: getPriceHistory(db, row.id),
+      };
+    });
+
+    res.json({ items, total: items.length });
+  });
+
+  app.post('/api/garage/:id', (req, res) => {
+    const entry = saveToGarage(db, req.params.id, req.body || {});
+    if (!entry) return res.status(404).json({ error: 'Listing not found' });
+    res.status(201).json({ saved: true, garage: entry });
+  });
+
+  app.patch('/api/garage/:id', (req, res) => {
+    const entry = updateGarageEntry(db, req.params.id, req.body || {});
+    if (!entry) return res.status(404).json({ error: 'Saved listing not found' });
+    res.json({ updated: true, garage: entry });
+  });
+
+  app.delete('/api/garage/:id', (req, res) => {
+    removeFromGarage(db, req.params.id);
+    res.json({ removed: true });
   });
 
   app.get('/api/sales', (req, res) => {
@@ -259,18 +383,98 @@ function createApp(db) {
     });
   });
 
+  async function runSyncAndAlerts() {
+    const results = await syncAllSources(db);
+    const newlyDiscovered = results.flatMap((r) => r.newly_discovered || []);
+    let alertsTriggered = [];
+    if (newlyDiscovered.length > 0) {
+      const allActive = loadAllActive();
+      const allSales = loadAllSales();
+      const scoredNew = newlyDiscovered.map((l) => ({
+        ...scoreListing(l, allSales, allActive),
+        subgeneration: inferSubgeneration(l.year, l.generation, `${l.title} ${l.raw_excerpt || ''}`),
+      }));
+      alertsTriggered = await processAlertsForListings(db, scoredNew);
+    }
+    return { results, alerts_triggered: alertsTriggered };
+  }
+
   app.post('/api/sync', async (_req, res) => {
     try {
       if (!syncInFlight) {
-        syncInFlight = syncAllSources(db).finally(() => {
+        syncInFlight = runSyncAndAlerts().finally(() => {
           syncInFlight = null;
         });
       }
-      const results = await syncInFlight;
-      res.json({ status: 'ok', results });
+      const out = await syncInFlight;
+      res.json({ status: 'ok', ...out });
     } catch (err) {
       res.status(500).json({ status: 'error', error: err.message });
     }
+  });
+
+  // Saved Search & Email Alerts API
+  app.get('/api/alerts', (_req, res) => {
+    const alerts = db
+      .prepare('SELECT * FROM email_alerts ORDER BY id DESC')
+      .all()
+      .map((a) => ({
+        ...a,
+        filters: JSON.parse(a.filters_json || '{}'),
+      }));
+    const deliveries = db
+      .prepare('SELECT * FROM alert_deliveries ORDER BY id DESC LIMIT 40')
+      .all()
+      .map((d) => ({ ...d }));
+
+    res.json({
+      smtp_configured: isSmtpConfigured(),
+      refresh_interval_minutes: 60,
+      alerts,
+      deliveries,
+    });
+  });
+
+  app.post('/api/alerts', async (req, res) => {
+    const { email, label, filters = {}, frequency = 'hourly' } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
+    const cleanLabel = String(label || 'Custom 911 Alert').trim();
+    const now = new Date().toISOString();
+    const info = db
+      .prepare(
+        'INSERT INTO email_alerts (email, label, filters_json, frequency, active, created_at) VALUES (?, ?, ?, ?, 1, ?)'
+      )
+      .run(cleanEmail, cleanLabel, JSON.stringify(filters), frequency, now);
+
+    const created = {
+      ...db.prepare('SELECT * FROM email_alerts WHERE id = ?').get(info.lastInsertRowid),
+      filters,
+    };
+
+    // Immediately check existing listings against this new alert so the user sees matches right away
+    const allActive = loadAllActive();
+    const allSales = loadAllSales();
+    const scoredAll = allActive.map((l) => ({
+      ...scoreListing(l, allSales, allActive),
+      subgeneration: inferSubgeneration(l.year, l.generation, `${l.title} ${l.raw_excerpt || ''}`),
+    }));
+    const triggered = await processAlertsForListings(db, scoredAll);
+
+    res.status(201).json({
+      alert: created,
+      smtp_configured: isSmtpConfigured(),
+      initial_matches: triggered.find((t) => t.alert_id === created.id)?.matched_count || 0,
+    });
+  });
+
+  app.delete('/api/alerts/:id', (req, res) => {
+    const id = Number(req.params.id);
+    db.prepare('DELETE FROM alert_deliveries WHERE alert_id = ?').run(id);
+    db.prepare('DELETE FROM email_alerts WHERE id = ?').run(id);
+    res.json({ deleted: true });
   });
 
   app.post('/api/listings', (req, res) => {
@@ -360,10 +564,23 @@ if (require.main === module) {
         .then((r) => console.log('Initial sync complete:', r))
         .catch((e) => console.error('Initial sync error:', e));
     }
-    // Refresh live listings every 30 minutes
+    // Refresh live listings every 60 minutes (hourly) + process email alerts
     setInterval(() => {
-      syncAllSources(db).catch((e) => console.error('Scheduled sync error:', e));
-    }, 30 * 60 * 1000).unref();
+      syncAllSources(db)
+        .then(async (results) => {
+          const newly = results.flatMap((r) => r.newly_discovered || []);
+          if (newly.length > 0) {
+            const allActive = db.prepare('SELECT * FROM listings WHERE active = 1').all().map((r) => ({ ...r }));
+            const allSales = db.prepare('SELECT * FROM completed_sales').all().map((r) => ({ ...r }));
+            const scoredNew = newly.map((l) => ({
+              ...scoreListing(l, allSales, allActive),
+              subgeneration: inferSubgeneration(l.year, l.generation, `${l.title} ${l.raw_excerpt || ''}`),
+            }));
+            await processAlertsForListings(db, scoredNew);
+          }
+        })
+        .catch((e) => console.error('Hourly sync error:', e));
+    }, 60 * 60 * 1000).unref();
   });
 }
 
