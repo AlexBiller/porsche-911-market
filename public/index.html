@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>911 Market — Porsche 911 Price Tracker & Value Scorer</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">911</span>
+        <div>
+          <h1>911 Market</h1>
+          <p class="brand-sub">Live Porsche 911 Price Tracker &amp; Sales Comp Scorer</p>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="listings" role="tab" aria-selected="true">Live Listings</button>
+        <button class="tab" data-tab="sales" role="tab" aria-selected="false">Sales Data &amp; Comps</button>
+        <button class="tab" data-tab="sites" role="tab" aria-selected="false">All Sites</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btn-add-listing" class="btn btn-secondary">+ Track Listing</button>
+        <button id="btn-sync" class="btn btn-primary">
+          <span class="sync-dot"></span>
+          <span id="sync-label">Refresh Live</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Summary Strip -->
+    <section class="kpi-strip" aria-label="Market summary">
+      <div class="kpi-card">
+        <span class="kpi-label">Matching 911s</span>
+        <strong class="kpi-value" id="kpi-matching">—</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Posted Today</span>
+        <strong class="kpi-value accent-green" id="kpi-new-today">—</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Median Price</span>
+        <strong class="kpi-value" id="kpi-median">—</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Avg Value Score</span>
+        <strong class="kpi-value" id="kpi-score">—</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Sales Comps Analyzed</span>
+        <strong class="kpi-value" id="kpi-sales">—</strong>
+      </div>
+    </section>
+
+    <!-- TAB 1: LIVE LISTINGS -->
+    <section id="tab-listings" class="tab-panel active">
+      <!-- Generation Quick Pills -->
+      <div class="gen-bar">
+        <span class="gen-label">Generation:</span>
+        <div class="gen-pills" id="gen-pills">
+          <button class="pill active" data-gen="">All 911s</button>
+          <button class="pill" data-gen="992">992</button>
+          <button class="pill" data-gen="991">991</button>
+          <button class="pill" data-gen="997">997</button>
+          <button class="pill" data-gen="996">996</button>
+          <button class="pill" data-gen="993">993</button>
+          <button class="pill" data-gen="964">964</button>
+          <button class="pill" data-gen="G-Series">G-Series</button>
+          <button class="pill" data-gen="Longhood">Longhood</button>
+        </div>
+      </div>
+
+      <!-- Primary Filter Panel -->
+      <div class="filter-panel">
+        <div class="filter-grid">
+          <div class="field field-year-range">
+            <label>Year Range</label>
+            <div class="pair-inputs">
+              <select id="filter-year-min" aria-label="Minimum Year">
+                <option value="">Min Year</option>
+              </select>
+              <span class="pair-sep">–</span>
+              <select id="filter-year-max" aria-label="Maximum Year">
+                <option value="">Max Year</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="filter-model">Model</label>
+            <select id="filter-model">
+              <option value="">All Models</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filter-body">Body Style</label>
+            <select id="filter-body">
+              <option value="">All Body Styles</option>
+              <option value="Coupe">Coupe</option>
+              <option value="Cabriolet">Cabriolet</option>
+              <option value="Targa">Targa</option>
+              <option value="Speedster">Speedster</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filter-trans">Transmission</label>
+            <select id="filter-trans">
+              <option value="">All Transmissions</option>
+              <option value="Manual">Manual</option>
+              <option value="PDK">PDK</option>
+              <option value="Tiptronic">Tiptronic</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filter-mileage">Mileage</label>
+            <select id="filter-mileage">
+              <option value="">Any Mileage</option>
+              <option value="5000">Under 5,000 mi</option>
+              <option value="10000">Under 10,000 mi</option>
+              <option value="25000">Under 25,000 mi</option>
+              <option value="50000">Under 50,000 mi</option>
+              <option value="75000">Under 75,000 mi</option>
+              <option value="100000">Under 100,000 mi</option>
+            </select>
+          </div>
+
+          <div class="field field-price-range">
+            <label>Price Range ($)</label>
+            <div class="pair-inputs">
+              <input type="number" id="filter-price-min" placeholder="Min $" step="5000" min="0" />
+              <span class="pair-sep">–</span>
+              <input type="number" id="filter-price-max" placeholder="Max $" step="5000" min="0" />
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-toolbar">
+          <div class="toolbar-left">
+            <input type="search" id="filter-q" class="search-input" placeholder="Search trim, color, city, VIN..." />
+            <select id="filter-source" aria-label="Source">
+              <option value="">All Live Sources</option>
+            </select>
+            <select id="filter-type" aria-label="Listing Type">
+              <option value="">All Types</option>
+              <option value="auction">Live Auctions</option>
+              <option value="private">Private Party</option>
+              <option value="dealer">Dealer / New</option>
+              <option value="cpo">Porsche CPO</option>
+            </select>
+          </div>
+
+          <div class="toolbar-right">
+            <label for="filter-sort" class="sort-label">Sort:</label>
+            <select id="filter-sort">
+              <option value="newest" selected>Newest Posted First</option>
+              <option value="value_desc">Highest Value Score</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+              <option value="mileage_asc">Lowest Mileage</option>
+              <option value="dom_desc">Longest on Market</option>
+            </select>
+            <button id="btn-reset" class="btn btn-ghost">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick External Marketplace Strip (carries active filters!) -->
+      <div class="external-strip">
+        <span class="external-strip-label">Also search these sites with your exact filters:</span>
+        <div id="external-strip-links" class="external-chips"></div>
+      </div>
+
+      <!-- Listings Grid -->
+      <div id="listings-grid" class="listings-grid"></div>
+      <div id="empty-state" class="empty-state hidden">
+        <h3>No 911 listings match these exact filters</h3>
+        <p>Try widening your year, mileage, or price range — or launch your filtered search on Autotrader, Cars.com, PCA Mart, and Cars &amp; Bids above.</p>
+        <button id="btn-empty-reset" class="btn btn-secondary">Reset Filters</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: SALES DATA & COMPS -->
+    <section id="tab-sales" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>Porsche 911 Sales Benchmarks</h2>
+          <p class="muted">Real completed auction results powering the Value Score engine.</p>
+        </div>
+        <div class="sales-filters">
+          <select id="sales-filter-gen">
+            <option value="">All Generations</option>
+            <option value="992">992</option>
+            <option value="991">991</option>
+            <option value="997">997</option>
+            <option value="996">996</option>
+            <option value="993">993</option>
+            <option value="964">964</option>
+            <option value="G-Series">G-Series</option>
+            <option value="Longhood">Longhood</option>
+          </select>
+          <select id="sales-filter-trans">
+            <option value="">All Transmissions</option>
+            <option value="Manual">Manual</option>
+            <option value="PDK">PDK</option>
+            <option value="Tiptronic">Tiptronic</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="benchmarks-grid" class="benchmarks-grid"></div>
+
+      <h3 class="subhead">Recent Completed 911 Sales</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Vehicle</th>
+              <th>Gen</th>
+              <th>Model</th>
+              <th>Trans</th>
+              <th>Mileage</th>
+              <th>Result</th>
+              <th>Price</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody id="sales-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: ALL SITES & SYNC STATUS -->
+    <section id="tab-sites" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>Live Synced Sources</h2>
+          <p class="muted">Automatically scraped and persisted to SQLite with Days on Market tracking.</p>
+        </div>
+      </div>
+      <div id="live-sources-grid" class="sources-grid"></div>
+
+      <div class="section-header" style="margin-top: 2rem;">
+        <div>
+          <h2>Filtered External Marketplaces</h2>
+          <p class="muted">Sites with bot protection or member logins — click any card to open with your current filters pre-applied, or use "+ Track Listing" to score any car you find there.</p>
+        </div>
+      </div>
+      <div id="external-sites-grid" class="sources-grid"></div>
+    </section>
+  </main>
+
+  <!-- Valuation & Comps Slide-Over Drawer -->
+  <div id="comp-drawer-backdrop" class="drawer-backdrop hidden">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <div class="drawer-header">
+        <div>
+          <span class="drawer-eyebrow" id="drawer-source"></span>
+          <h2 id="drawer-title">Valuation Breakdown</h2>
+        </div>
+        <button id="btn-close-drawer" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </aside>
+  </div>
+
+  <!-- Add / Track Listing Modal -->
+  <div id="add-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-modal-title">
+      <div class="modal-header">
+        <h2 id="add-modal-title">Track &amp; Score Any 911 Listing</h2>
+        <button id="btn-close-modal" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="add-listing-form" class="modal-form">
+        <p class="muted">Found a 911 on Autotrader, Cars.com, PCA Mart, or Cars &amp; Bids? Add it here to score it against live sales comps and track its Days on Market.</p>
+        <div class="form-row">
+          <div class="field">
+            <label for="add-source">Site / Source</label>
+            <select id="add-source" required>
+              <option value="autotrader">Autotrader</option>
+              <option value="cars_com">Cars.com</option>
+              <option value="pca_mart">PCA Mart</option>
+              <option value="cars_and_bids">Cars &amp; Bids</option>
+              <option value="cargurus">CarGurus</option>
+              <option value="hemmings">Hemmings</option>
+              <option value="elferspot">Elferspot</option>
+              <option value="manual">Other Site</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="add-type">Listing Type</label>
+            <select id="add-type">
+              <option value="dealer">Dealer</option>
+              <option value="private">Private Party</option>
+              <option value="cpo">Porsche CPO</option>
+              <option value="auction">Live Auction</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="add-title">Listing Title</label>
+          <input type="text" id="add-title" required placeholder="e.g. 2018 Porsche 911 Carrera GTS Coupe 7-Speed Manual" />
+        </div>
+        <div class="field">
+          <label for="add-url">Listing URL</label>
+          <input type="url" id="add-url" required placeholder="https://www.autotrader.com/cars-for-sale/..." />
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="add-price">Price ($)</label>
+            <input type="number" id="add-price" required placeholder="129500" min="5000" />
+          </div>
+          <div class="field">
+            <label for="add-mileage">Mileage</label>
+            <input type="number" id="add-mileage" placeholder="18500" min="0" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="add-trans">Transmission</label>
+            <select id="add-trans">
+              <option value="">Auto-detect from title</option>
+              <option value="Manual">Manual</option>
+              <option value="PDK">PDK</option>
+              <option value="Tiptronic">Tiptronic</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="add-location">Location</label>
+            <input type="text" id="add-location" placeholder="San Francisco, CA" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-modal" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save &amp; Compute Value Score</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer style="max-width:1400px;margin:2rem auto 1.5rem;padding:0 1.25rem;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:0.78rem;border-top:1px solid var(--border);padding-top:1rem;">
+    <span>911 Market · Live Porsche 911 Price Tracker &amp; Comp Scorer</span>
+    <a href="https://app.devin.ai/sessions/d7f9a35fb011451dbf1607541b38d79f" target="_blank" rel="noopener noreferrer" style="color:var(--muted);text-decoration:none;">Request changes ↗</a>
+  </footer>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
