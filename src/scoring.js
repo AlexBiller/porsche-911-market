@@ -137,21 +137,38 @@ function computeDaysOnMarket(postedAt, endsAt, listingType, nowMs = Date.now(), 
   return { days_on_market: days, dom_label: domLabel, dom_known: domKnown, hours_left: hoursLeft, time_left_label: timeLeftLabel };
 }
 
-function findCompsForListing(listing, completedSales, activeListings) {
+const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
+
+function isWithinSixMonths(soldAt, nowMs) {
+  if (!soldAt) return true;
+  const ts = new Date(soldAt).getTime();
+  if (Number.isNaN(ts)) return true;
+  return nowMs - ts <= SIX_MONTHS_MS;
+}
+
+function saleRecencyWeight(sale, nowMs) {
+  const baseSold = sale.sold ? 1.5 : 0.9;
+  if (!sale.sold_at) return baseSold * 0.75;
+  const ts = new Date(sale.sold_at).getTime();
+  if (Number.isNaN(ts)) return baseSold * 0.75;
+  const ageDays = Math.max(0, (nowMs - ts) / (24 * 60 * 60 * 1000));
+  if (ageDays <= 60) return baseSold;
+  if (ageDays <= 120) return Number((baseSold * 0.8).toFixed(2));
+  return Number((baseSold * 0.6).toFixed(2));
+}
+
+function findCompsForListing(listing, completedSales, activeListings, nowMs = Date.now()) {
   const gen = listing.generation;
   const model = listing.model;
   const tier = modelTier(model);
 
-  // Filter completed sales
-  const exactSales = completedSales.filter(
-    (s) => s.generation === gen && s.model === model && s.sold_price >= 5000
+  // Filter completed auction/classic.com sales to the last 6 months (180 days)
+  const recentSales = completedSales.filter(
+    (s) => s.sold_price >= 5000 && isWithinSixMonths(s.sold_at, nowMs)
   );
-  const tierSales = completedSales.filter(
-    (s) => s.generation === gen && modelTier(s.model) === tier && s.sold_price >= 5000
-  );
-  const genSales = completedSales.filter(
-    (s) => s.generation === gen && s.sold_price >= 5000
-  );
+  const exactSales = recentSales.filter((s) => s.generation === gen && s.model === model);
+  const tierSales = recentSales.filter((s) => s.generation === gen && modelTier(s.model) === tier);
+  const genSales = recentSales.filter((s) => s.generation === gen);
 
   // Filter fixed-price active peers (excluding self and live auctions)
   const fixedPeers = activeListings.filter(
@@ -180,13 +197,13 @@ function findCompsForListing(listing, completedSales, activeListings) {
 
 function scoreListing(listing, completedSales, activeListings, nowMs = Date.now()) {
   const dom = computeDaysOnMarket(listing.posted_at, listing.ends_at, listing.listing_type, nowMs, listing.first_seen_at);
-  const { usedSales, usedPeers, compScope } = findCompsForListing(listing, completedSales, activeListings);
+  const { usedSales, usedPeers, compScope } = findCompsForListing(listing, completedSales, activeListings, nowMs);
 
   const weightedValues = [];
   const compYears = [];
 
   for (const s of usedSales) {
-    weightedValues.push({ value: s.sold_price, weight: s.sold ? 1.0 : 0.65 });
+    weightedValues.push({ value: s.sold_price, weight: saleRecencyWeight(s, nowMs) });
     if (s.year) compYears.push(s.year);
   }
   for (const p of usedPeers) {

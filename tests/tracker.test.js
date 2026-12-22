@@ -267,3 +267,36 @@ test('subgeneration, original MSRP, and high-res image URL upgrading work', () =
     'https://d2ujs0u2ekt0bo.cloudfront.net/cache/width_1080/car/photo.webp'
   );
 });
+
+test('valuation only uses last 6 months of completed auction/Classic.com sales and weights recent sales higher', () => {
+  const now = Date.UTC(2026, 11, 21, 12, 0, 0);
+  const daysAgo = (d) => new Date(now - d * 86400000).toISOString();
+
+  const sales = [
+    // Stale (>180 days old) — must be excluded
+    { generation: '992', model: 'Carrera GTS', year: 2022, sold_price: 290000, sold: 1, sold_at: daysAgo(240), source: 'bringatrailer' },
+    { generation: '992', model: 'Carrera GTS', year: 2022, sold_price: 310000, sold: 1, sold_at: daysAgo(300), source: 'classic_com' },
+    // Recent (<60 days old) — included with highest weight
+    { generation: '992', model: 'Carrera GTS', year: 2022, sold_price: 170000, sold: 1, sold_at: daysAgo(15), source: 'classic_com' },
+    { generation: '992', model: 'Carrera GTS', year: 2022, sold_price: 172000, sold: 1, sold_at: daysAgo(30), source: 'bringatrailer' },
+    // 5 months old — included with lower weight
+    { generation: '992', model: 'Carrera GTS', year: 2022, sold_price: 168000, sold: 1, sold_at: daysAgo(150), source: 'cars_and_bids' },
+  ];
+
+  const listing = {
+    id: 'test-992-gts',
+    generation: '992',
+    model: 'Carrera GTS',
+    year: 2022,
+    body_style: 'Coupe',
+    transmission: 'PDK',
+    mileage: 10000,
+    price: 165000,
+    listing_type: 'dealer',
+    posted_at: daysAgo(5),
+  };
+
+  const scored = scoreListing(listing, sales, [], now);
+  assert.equal(scored.sales_comp_count, 3);
+  assert.ok(scored.estimated_market_value >= 165000 && scored.estimated_market_value <= 178000);
+});

@@ -773,6 +773,143 @@ async function scrapeDupontRegistryBrowser() {
   });
 }
 
+async function scrapeClassicComBrowser() {
+  const soldQueries = [
+    'https://www.classic.com/search/?q=porsche+911&result_type=listings&status=sold',
+    'https://www.classic.com/search/?q=porsche+911+992&result_type=listings&status=sold',
+    'https://www.classic.com/search/?q=porsche+911+991&result_type=listings&status=sold',
+    'https://www.classic.com/search/?q=porsche+911+997&result_type=listings&status=sold',
+  ];
+  const activeQueries = [
+    'https://www.classic.com/m/porsche/911/992/',
+    'https://www.classic.com/m/porsche/911/991/',
+  ];
+
+  const salesById = new Map();
+  const listingsById = new Map();
+  const nowMs = Date.now();
+  const sixMonthsMs = 180 * 24 * 60 * 60 * 1000;
+
+  async function extractCards(url) {
+    return withCdpPage(async (page) => {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 22000 });
+      await page.waitForTimeout(4200);
+      return page.evaluate(() => {
+        const cards = [];
+        const seen = new Set();
+        document.querySelectorAll('a[href*="/veh/"]').forEach((a) => {
+          const href = a.href.split('?')[0];
+          if (!href || seen.has(href)) return;
+          const card = a.closest('article, li, div[class*="card"], div[class*="grid"] > div') || a.parentElement?.parentElement;
+          const text = (card?.innerText || '').replace(/\s+/g, ' ').trim();
+          if (!/\$[\d,]+/.test(text) || text.length > 500) return;
+          seen.add(href);
+          const heading = (card?.querySelector('h2, h3, h4')?.innerText || a.innerText || '').replace(/\s+/g, ' ').trim();
+          const imgEl = card?.querySelector('img');
+          const img = imgEl?.currentSrc || imgEl?.src || imgEl?.getAttribute('data-src') || null;
+          cards.push({ href, heading, text, img });
+        });
+        return cards;
+      });
+    });
+  }
+
+  for (const url of soldQueries) {
+    try {
+      const cards = await extractCards(url);
+      for (const c of cards) {
+        const titleMatch = c.text.match(/\b((?:19|20)\d{2}\s+Porsche\s+911[^$\n]{0,55}?)(?=\s+(?:ORIGINAL|MODIFIED|CUSTOM|RESTORED|SOLD|\d+k?\s*mi))/i);
+        const title = (titleMatch ? titleMatch[1] : c.heading).trim();
+        if (!title || !isPorsche911(title, c.text)) continue;
+
+        const soldPriceMatch = c.text.match(/(?:SOLD|HIGH\s+BID|BID\s+TO)\s*\$([\d,]+)/i);
+        const soldPrice = soldPriceMatch ? parseInt(soldPriceMatch[1].replace(/,/g, ''), 10) : parsePrice(c.text);
+        if (!soldPrice || soldPrice < 5000) continue;
+
+        const soldAtIso = parseListingDate(c.text, nowMs);
+        if (soldAtIso && nowMs - new Date(soldAtIso).getTime() > sixMonthsMs) continue;
+
+        const meta = parseListingMetadata(title, c.text, { price: soldPrice });
+        const slug = c.href.split('/').filter(Boolean).pop();
+        const id = `classic-sale:${slug}`;
+        const isSold = /\bSOLD\b/i.test(c.text);
+        const locMatch = c.text.match(/(?:LHD|RHD)\s+([A-Z][a-zA-Z.\s-]+,\s*[A-Z][a-zA-Z\s]+),\s*USA/);
+
+        salesById.set(id, {
+          id,
+          source: 'classic_com',
+          source_name: 'Classic.com',
+          title,
+          url: c.href,
+          image_url: c.img,
+          year: meta.year,
+          generation: meta.generation,
+          model: meta.model,
+          body_style: meta.body_style,
+          transmission: meta.transmission,
+          mileage: meta.mileage,
+          sold_price: soldPrice,
+          sold: isSold ? 1 : 0,
+          sold_at: soldAtIso || new Date(nowMs).toISOString(),
+          location: locMatch ? locMatch[1].replace(/,\s*USA$/, '') : 'United States',
+        });
+      }
+    } catch {
+      // continue to next query
+    }
+  }
+
+  for (const url of activeQueries) {
+    try {
+      const cards = await extractCards(url);
+      for (const c of cards) {
+        if (/\bSOLD\b/i.test(c.text)) continue;
+        const titleMatch = c.text.match(/\b((?:19|20)\d{2}\s+Porsche\s+911[^$\n]{0,55}?)(?=\s+(?:ORIGINAL|MODIFIED|CUSTOM|RESTORED|FOR\s+SALE|\d+k?\s*mi))/i);
+        const title = (titleMatch ? titleMatch[1] : c.heading).trim();
+        if (!title || !isPorsche911(title, c.text)) continue;
+
+        const meta = parseListingMetadata(title, c.text);
+        if (!meta.price || meta.price < 5000) continue;
+
+        const slug = c.href.split('/').filter(Boolean).pop();
+        const id = `classic_com:${slug}`;
+        const postedIso = parseListingDate(c.text, nowMs);
+        const locMatch = c.text.match(/(?:LHD|RHD)\s+([A-Z][a-zA-Z.\s-]+,\s*[A-Z][a-zA-Z\s]+),\s*USA/);
+
+        listingsById.set(id, {
+          id,
+          source: 'classic_com',
+          source_name: 'Classic.com',
+          listing_type: 'dealer',
+          title,
+          url: c.href,
+          image_url: c.img,
+          year: meta.year,
+          generation: meta.generation,
+          model: meta.model,
+          body_style: meta.body_style,
+          transmission: meta.transmission,
+          mileage: meta.mileage,
+          price: meta.price,
+          price_label: 'Asking',
+          no_reserve: 0,
+          location: locMatch ? locMatch[1].replace(/,\s*USA$/, '') : 'United States',
+          posted_at: postedIso,
+          ends_at: null,
+          raw_excerpt: c.text.slice(0, 220) || null,
+        });
+      }
+    } catch {
+      // continue to next query
+    }
+  }
+
+  return {
+    listings: Array.from(listingsById.values()),
+    sales: Array.from(salesById.values()),
+  };
+}
+
 async function scrapeFilteredLive(filters = {}) {
   const results = [];
   for (const fn of [scrapeAutoTempestBrowser, scrapePorscheFinderBrowser]) {
@@ -795,5 +932,6 @@ module.exports = {
   scrapeAutoTempestBrowser,
   scrapeTrueCarBrowser,
   scrapeDupontRegistryBrowser,
+  scrapeClassicComBrowser,
   scrapeFilteredLive,
 };
