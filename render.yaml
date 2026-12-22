@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: porsche-911-market
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/sources
+    envVars:
+      - key: NODE_ENV
+        value: production

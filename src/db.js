@@ -122,6 +122,21 @@ function openDatabase(dbPath = DEFAULT_DB_PATH) {
     );
   `);
 
+  // On fresh public deploys (e.g. Render/Railway), pre-populate from data/seed.json so listings appear immediately
+  if (dbPath !== ':memory:') {
+    const countRow = db.prepare('SELECT COUNT(*) as n FROM listings').get();
+    const seedPath = path.join(__dirname, '..', 'data', 'seed.json');
+    if (countRow && countRow.n === 0 && fs.existsSync(seedPath)) {
+      try {
+        const seed = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
+        for (const l of seed.listings || []) upsertListing(db, l);
+        for (const s of seed.sales || []) upsertCompletedSale(db, s);
+      } catch {
+        // ignore seed errors on boot
+      }
+    }
+  }
+
   return db;
 }
 
