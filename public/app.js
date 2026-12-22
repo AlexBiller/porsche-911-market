@@ -326,6 +326,7 @@
 
     grid.innerHTML = items
       .map((item) => {
+        listingsById.set(item.id, item);
         const isFresh = item.dom_known !== false && item.days_on_market != null && item.days_on_market <= 1;
         const deltaText =
           item.price_vs_market_pct != null
@@ -420,22 +421,122 @@
     });
   }
 
-  /* ---------------- My Garage ---------------- */
+  /* ---------------- My Garage (SQLite + localStorage durability) ---------------- */
+
+  const GARAGE_STORAGE_KEY = 'porsche911_garage_v1';
+  const listingsById = new Map();
+
+  function readLocalGarage() {
+    try {
+      const raw = localStorage.getItem(GARAGE_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeLocalGarage(mapObj) {
+    try {
+      localStorage.setItem(GARAGE_STORAGE_KEY, JSON.stringify(mapObj));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function pickSnapshot(item) {
+    if (!item || !item.id) return null;
+    return {
+      id: item.id,
+      source: item.source,
+      source_name: item.source_name,
+      listing_type: item.listing_type,
+      title: item.title,
+      url: item.url,
+      image_url: item.image_url,
+      year: item.year,
+      generation: item.generation,
+      model: item.model,
+      body_style: item.body_style,
+      transmission: item.transmission,
+      mileage: item.mileage,
+      price: item.price,
+      price_label: item.price_label,
+      no_reserve: item.no_reserve,
+      location: item.location,
+      posted_at: item.posted_at,
+      ends_at: item.ends_at,
+      raw_excerpt: item.raw_excerpt,
+    };
+  }
+
+  async function syncLocalGarageWithServer() {
+    const localMap = readLocalGarage();
+    try {
+      const res = await fetch('/api/garage');
+      const data = await res.json();
+      const serverItems = data.items || [];
+      const serverIds = new Set(serverItems.map((i) => i.id));
+
+      // Re-hydrate any locally saved cars missing on server (e.g. after Render free-tier sleep)
+      let restored = false;
+      for (const [id, rec] of Object.entries(localMap)) {
+        if (!serverIds.has(id)) {
+          await fetch(`/api/garage/${encodeURIComponent(id)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              status: rec.status || 'Watching',
+              target_price: rec.target_price ?? null,
+              notes: rec.notes || '',
+              snapshot: rec.snapshot || null,
+            }),
+          });
+          restored = true;
+        }
+      }
+
+      // Mirror any server-side garage items into localStorage
+      let dirty = false;
+      for (const item of serverItems) {
+        if (!localMap[item.id]) {
+          localMap[item.id] = {
+            status: item.garage?.status || 'Watching',
+            target_price: item.garage?.target_price ?? null,
+            notes: item.garage?.notes || '',
+            snapshot: pickSnapshot(item),
+          };
+          dirty = true;
+        }
+      }
+      if (dirty) writeLocalGarage(localMap);
+      return restored;
+    } catch {
+      return false;
+    }
+  }
 
   async function toggleGarageSave(id, btnEl) {
     const isSaved = btnEl.classList.contains('saved');
+    const localMap = readLocalGarage();
     try {
       if (isSaved) {
         await fetch(`/api/garage/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        delete localMap[id];
+        writeLocalGarage(localMap);
         btnEl.classList.remove('saved');
         btnEl.textContent = '♡';
         showToast('Removed from My Garage');
       } else {
-        await fetch(`/api/garage/${encodeURIComponent(id)}`, {
+        const snapshot = pickSnapshot(listingsById.get(id));
+        const res = await fetch(`/api/garage/${encodeURIComponent(id)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'Watching' }),
+          body: JSON.stringify({ status: 'Watching', snapshot }),
         });
+        if (!res.ok) throw new Error('Save failed');
+        localMap[id] = { status: 'Watching', target_price: null, notes: '', snapshot };
+        writeLocalGarage(localMap);
         btnEl.classList.add('saved');
         btnEl.textContent = '♥';
         showToast('Saved to My Garage');
@@ -548,19 +649,30 @@
           const status = card.querySelector('.g-status').value;
           const targetRaw = card.querySelector('.g-target').value;
           const notes = card.querySelector('.g-notes').value;
+          const targetPrice = targetRaw ? Number(targetRaw) : null;
           await fetch(`/api/garage/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               status,
-              target_price: targetRaw ? Number(targetRaw) : null,
+              target_price: targetPrice,
               notes,
             }),
           });
+          const localMap = readLocalGarage();
+          if (localMap[id]) {
+            localMap[id].status = status;
+            localMap[id].target_price = targetPrice;
+            localMap[id].notes = notes;
+            writeLocalGarage(localMap);
+          }
           showToast('Garage entry updated');
         });
         card.querySelector('.g-remove').addEventListener('click', async () => {
           await fetch(`/api/garage/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          const localMap = readLocalGarage();
+          delete localMap[id];
+          writeLocalGarage(localMap);
           showToast('Removed from My Garage');
           loadGarage();
           applyFilters();
@@ -1057,6 +1169,8 @@
   loadPersistedFilters();
   syncControlsFromState();
   wireEvents();
-  applyFilters();
-  loadAlerts();
+  syncLocalGarageWithServer().finally(() => {
+    applyFilters();
+    loadAlerts();
+  });
 })();

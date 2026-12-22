@@ -303,7 +303,17 @@ function createApp(db) {
   });
 
   app.post('/api/garage/:id', (req, res) => {
-    const entry = saveToGarage(db, req.params.id, req.body || {});
+    const body = req.body || {};
+    let entry = saveToGarage(db, req.params.id, body);
+    if (!entry && body.snapshot && body.snapshot.id && body.snapshot.title && body.snapshot.url) {
+      upsertListing(db, {
+        ...body.snapshot,
+        id: req.params.id,
+        source: body.snapshot.source || 'manual',
+        source_name: body.snapshot.source_name || 'Saved',
+      });
+      entry = saveToGarage(db, req.params.id, body);
+    }
     if (!entry) return res.status(404).json({ error: 'Listing not found' });
     res.status(201).json({ saved: true, garage: entry });
   });
