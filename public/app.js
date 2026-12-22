@@ -917,6 +917,39 @@
     $('btn-reset').addEventListener('click', resetAll);
     $('btn-empty-reset').addEventListener('click', resetAll);
 
+    // Deep Search Live Sites with Active Filters
+    const deepBtn = $('btn-deep-search');
+    if (deepBtn) {
+      deepBtn.addEventListener('click', async () => {
+        const orig = deepBtn.textContent;
+        deepBtn.disabled = true;
+        deepBtn.textContent = 'Searching live sites...';
+        try {
+          const res = await fetch('/api/search-live', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              yearMin: state.yearMin || undefined,
+              yearMax: state.yearMax || undefined,
+              bodyStyles: state.bodyStyles,
+              transmission: state.transmission || undefined,
+              priceMin: state.priceMin || undefined,
+              priceMax: state.priceMax || undefined,
+              maxMileage: state.mileageMax || undefined,
+            }),
+          });
+          const data = await res.json();
+          await applyFilters();
+          showToast(`Deep search pulled ${data.found ?? 0} live 911s (${data.newly_added ?? 0} new)`);
+        } catch {
+          showToast('Live deep search failed — try again');
+        } finally {
+          deepBtn.disabled = false;
+          deepBtn.textContent = orig;
+        }
+      });
+    }
+
     // Refresh Live Sync
     $('btn-sync').addEventListener('click', async () => {
       const dot = document.querySelector('#btn-sync .sync-dot');

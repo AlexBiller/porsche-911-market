@@ -306,14 +306,40 @@ async function scrapePcaMartBrowser() {
   });
 }
 
-async function scrapePorscheFinderBrowser() {
-  const urls = [
-    'https://finder.porsche.com/us/en-US/search/911?model=911&condition=used',
-    'https://finder.porsche.com/us/en-US/search/911?model=911&condition=porsche_approved',
-  ];
+async function scrapePorscheFinderBrowser(filters = {}) {
+  const urls = [];
+  if (filters && Object.keys(filters).length > 0) {
+    const base = new URLSearchParams({ model: '911' });
+    if (filters.transmission === 'Manual') base.set('transmission', 'manual');
+    else if (filters.transmission === 'PDK') base.set('transmission', 'automatic');
+    if (filters.yearMin) base.set('minimum-model-year', String(filters.yearMin));
+    if (filters.yearMax) base.set('maximum-model-year', String(filters.yearMax));
+    if (filters.priceMin) base.set('minimum-price', String(filters.priceMin));
+    if (filters.priceMax) base.set('maximum-price', String(filters.priceMax));
+    if (filters.maxMileage) base.set('maximum-mileage', String(filters.maxMileage));
+    const bodies = Array.isArray(filters.bodyStyles) ? filters.bodyStyles : [];
+    if (bodies.length > 0) {
+      for (const b of bodies) {
+        const p = new URLSearchParams(base);
+        const mapped = b.toLowerCase() === 'cabriolet' ? 'cabriolet' : b.toLowerCase() === 'targa' ? 'targa' : b.toLowerCase() === 'coupe' ? 'coupe' : '';
+        if (mapped) p.set('body-type', mapped);
+        urls.push({ url: `https://finder.porsche.com/us/en-US/search/911?${p.toString()}`, forcedBody: b, forcedTrans: filters.transmission || null });
+      }
+    } else {
+      urls.push({ url: `https://finder.porsche.com/us/en-US/search/911?${base.toString()}`, forcedBody: null, forcedTrans: filters.transmission || null });
+    }
+  } else {
+    urls.push(
+      { url: 'https://finder.porsche.com/us/en-US/search/911?model=911&condition=used', forcedBody: null, forcedTrans: null },
+      { url: 'https://finder.porsche.com/us/en-US/search/911?model=911&condition=porsche_approved', forcedBody: null, forcedTrans: null },
+      { url: 'https://finder.porsche.com/us/en-US/search/911?model=911&transmission=manual', forcedBody: null, forcedTrans: 'Manual' }
+    );
+  }
+
   const byId = new Map();
 
-  for (const targetUrl of urls) {
+  for (const entry of urls) {
+    const targetUrl = entry.url;
     try {
       await withCdpPage(async (page) => {
         await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 22000 });
@@ -323,7 +349,7 @@ async function scrapePorscheFinderBrowser() {
           const items = [];
           const seen = new Set();
           document.querySelectorAll('a[href*="/details/porsche-911-"]').forEach((a) => {
-            const href = a.href.split('#')[0];
+            const href = a.href.split('?')[0].split('#')[0];
             if (!href || seen.has(href)) return;
             const card = a.closest('article, li, [data-testid], section, div') || a;
             const text = (card.innerText || '').replace(/\s+/g, ' ').trim();
@@ -341,10 +367,12 @@ async function scrapePorscheFinderBrowser() {
           const title = c.heading || c.text.slice(0, 80);
           if (!title || !isPorsche911(title, c.text)) continue;
           const meta = parseListingMetadata(title, c.text);
-          const slug = c.href.split('/').filter(Boolean).pop();
+          const slug = c.href.split('?')[0].split('/').filter(Boolean).pop();
           const isNew = /-new-/i.test(c.href);
           const isCpo = /approved|cpo/i.test(c.text) || targetUrl.includes('porsche_approved');
           const id = `porsche_finder:${slug}`;
+          const finalTrans = meta.transmission !== 'Unknown' ? meta.transmission : (entry.forcedTrans || 'Unknown');
+          const finalBody = meta.body_style !== 'Coupe' ? meta.body_style : (entry.forcedBody || meta.body_style);
           byId.set(id, {
             id,
             source: 'porsche_finder',
@@ -356,8 +384,8 @@ async function scrapePorscheFinderBrowser() {
             year: meta.year,
             generation: meta.generation,
             model: meta.model,
-            body_style: meta.body_style,
-            transmission: meta.transmission,
+            body_style: finalBody,
+            transmission: finalTrans,
             mileage: meta.mileage,
             price: meta.price,
             price_label: isNew ? 'MSRP' : isCpo ? 'Porsche CPO' : 'Porsche Dealer',
@@ -435,85 +463,154 @@ async function scrapeHemmingsBrowser() {
   });
 }
 
-async function scrapeAutoTempestBrowser() {
-  return withCdpPage(async (page) => {
-    await page.goto(
-      'https://www.autotempest.com/results?make=porsche&model=911&zip=94107&localization=country&sort=date_desc',
-      { waitUntil: 'domcontentloaded', timeout: 24000 }
-    );
-    await page.waitForTimeout(4500);
-
-    const rawAds = await page.evaluate(() => {
-      const items = [];
-      const seen = new Set();
-      document.querySelectorAll('li.result-list-item, article.result-list-item, .result-wrap').forEach((c) => {
-        const linkEl = c.querySelector('a.listing-link[href], h2 a[href], h3 a[href], a[href*="http"]');
-        const href = linkEl?.href?.split('#')[0];
-        if (!href || seen.has(href) || /autotempest\.com\/#/.test(href)) return;
-        const text = (c.innerText || '').replace(/\s+/g, ' ').trim();
-        if (!/\$[\d,]+/.test(text)) return;
-        seen.add(href);
-
-        const titleMatch = text.match(/\b(19[6-9]\d|20[0-2]\d)\s+Porsche\s+911[^\$]*/i);
-        const heading =
-          (c.querySelector('.listing-title, h2, h3')?.innerText || titleMatch?.[0] || '').replace(/\s+/g, ' ').trim();
-
-        // Pick actual vehicle photo, skip source-logos SVGs
-        let img = null;
-        for (const im of c.querySelectorAll('img')) {
-          const src = im.getAttribute('data-src') || im.src || '';
-          if (src && !/source-logos|logo|\.svg/i.test(src)) {
-            img = src;
-            break;
-          }
-        }
-        const dateText = (c.querySelector('.date')?.innerText || '').trim();
-        const locText = (c.querySelector('.city, .location')?.innerText || '').replace(/\(\d+[^)]*\)/, '').trim();
-        items.push({ href, heading, text, img, dateText, locText });
-      });
-      return items.slice(0, 60);
+async function scrapeAutoTempestBrowser(filters = {}) {
+  const queries = [];
+  if (filters && Object.keys(filters).length > 0) {
+    const base = new URLSearchParams({
+      make: 'porsche',
+      model: '911',
+      zip: '94107',
+      localization: 'country',
+      sort: 'date_desc',
     });
+    if (filters.yearMin) base.set('minyear', String(filters.yearMin));
+    if (filters.yearMax) base.set('maxyear', String(filters.yearMax));
+    if (filters.priceMin) base.set('minprice', String(filters.priceMin));
+    if (filters.priceMax) base.set('maxprice', String(filters.priceMax));
+    if (filters.maxMileage) base.set('maxmiles', String(filters.maxMileage));
+    if (filters.transmission === 'Manual') base.set('transmission', 'man');
+    else if (filters.transmission === 'PDK' || filters.transmission === 'Tiptronic') base.set('transmission', 'auto');
 
-    const nowMs = Date.now();
-    const listings = [];
-    for (const ad of rawAds) {
-      const title = ad.heading || ad.text.slice(0, 75);
-      if (!title || !isPorsche911(title, ad.text)) continue;
-      const meta = parseListingMetadata(title, ad.text);
-
-      // Parse relative "X days ago" / "X hours ago" for accurate Days on Market
-      let postedMs = nowMs;
-      const dMatch = ad.dateText.match(/(\d+)\s*day/i);
-      const hMatch = ad.dateText.match(/(\d+)\s*hour/i);
-      if (dMatch) postedMs = nowMs - parseInt(dMatch[1], 10) * 86400000;
-      else if (hMatch) postedMs = nowMs - parseInt(hMatch[1], 10) * 3600000;
-
-      const cleanKey = ad.href.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '_').slice(0, 70);
-      listings.push({
-        id: `autotempest:${cleanKey}`,
-        source: 'autotempest',
-        source_name: 'AutoTempest',
-        listing_type: /privateauto|craigslist/i.test(ad.href) ? 'private' : 'dealer',
-        title,
-        url: ad.href,
-        image_url: ad.img,
-        year: meta.year,
-        generation: meta.generation,
-        model: meta.model,
-        body_style: meta.body_style,
-        transmission: meta.transmission,
-        mileage: meta.mileage,
-        price: meta.price,
-        price_label: 'Asking',
-        no_reserve: 0,
-        location: ad.locText || 'United States',
-        posted_at: new Date(postedMs).toISOString(),
-        ends_at: null,
-        raw_excerpt: ad.text.slice(0, 240) || null,
+    const bodies = Array.isArray(filters.bodyStyles) ? filters.bodyStyles : [];
+    if (bodies.length > 0) {
+      for (const b of bodies) {
+        const p = new URLSearchParams(base);
+        if (b === 'Cabriolet' || b === 'Targa' || b === 'Speedster') {
+          p.set('keywords', b);
+        }
+        queries.push({
+          url: `https://www.autotempest.com/results?${p.toString()}`,
+          forcedTrans: filters.transmission || null,
+          forcedBody: b,
+        });
+      }
+    } else {
+      queries.push({
+        url: `https://www.autotempest.com/results?${base.toString()}`,
+        forcedTrans: filters.transmission || null,
+        forcedBody: null,
       });
     }
-    return { listings, sales: [] };
-  });
+  } else {
+    queries.push(
+      {
+        url: 'https://www.autotempest.com/results?make=porsche&model=911&zip=94107&localization=country&sort=date_desc',
+        forcedTrans: null,
+        forcedBody: null,
+      },
+      {
+        url: 'https://www.autotempest.com/results?make=porsche&model=911&zip=94107&localization=country&transmission=man&sort=date_desc',
+        forcedTrans: 'Manual',
+        forcedBody: null,
+      },
+      {
+        url: 'https://www.autotempest.com/results?make=porsche&model=911&zip=94107&localization=country&transmission=man&minyear=2017&keywords=Cabriolet&sort=date_desc',
+        forcedTrans: 'Manual',
+        forcedBody: 'Cabriolet',
+      },
+      {
+        url: 'https://www.autotempest.com/results?make=porsche&model=911&zip=94107&localization=country&transmission=man&minyear=2017&keywords=Targa&sort=date_desc',
+        forcedTrans: 'Manual',
+        forcedBody: 'Targa',
+      }
+    );
+  }
+
+  const byId = new Map();
+  const nowMs = Date.now();
+
+  for (const q of queries) {
+    try {
+      await withCdpPage(async (page) => {
+        await page.goto(q.url, { waitUntil: 'domcontentloaded', timeout: 24000 });
+        await page.waitForTimeout(4200);
+
+        const rawAds = await page.evaluate(() => {
+          const items = [];
+          const seen = new Set();
+          document.querySelectorAll('li.result-list-item, article.result-list-item, .result-wrap').forEach((c) => {
+            const linkEl = c.querySelector('a.listing-link[href], h2 a[href], h3 a[href], a[href*="http"]');
+            const href = linkEl?.href?.split('#')[0];
+            if (!href || seen.has(href) || /autotempest\.com\/#/.test(href)) return;
+            const text = (c.innerText || '').replace(/\s+/g, ' ').trim();
+            if (!/\$[\d,]+/.test(text)) return;
+            seen.add(href);
+
+            const titleMatch = text.match(/\b(19[6-9]\d|20[0-2]\d)\s+Porsche\s+911[^\$]*/i);
+            const heading =
+              (c.querySelector('.listing-title, h2, h3')?.innerText || titleMatch?.[0] || '').replace(/\s+/g, ' ').trim();
+
+            let img = null;
+            for (const im of c.querySelectorAll('img')) {
+              const src = im.getAttribute('data-src') || im.src || '';
+              if (src && !/source-logos|logo|\.svg/i.test(src)) {
+                img = src;
+                break;
+              }
+            }
+            const dateText = (c.querySelector('.date')?.innerText || '').trim();
+            const locText = (c.querySelector('.city, .location')?.innerText || '').replace(/\(\d+[^)]*\)/, '').trim();
+            items.push({ href, heading, text, img, dateText, locText });
+          });
+          return items.slice(0, 60);
+        });
+
+        for (const ad of rawAds) {
+          const title = ad.heading || ad.text.slice(0, 75);
+          if (!title || !isPorsche911(title, ad.text)) continue;
+          const meta = parseListingMetadata(title, `${ad.text} ${ad.href}`);
+
+          let postedMs = nowMs;
+          const dMatch = ad.dateText.match(/(\d+)\s*day/i);
+          const hMatch = ad.dateText.match(/(\d+)\s*hour/i);
+          if (dMatch) postedMs = nowMs - parseInt(dMatch[1], 10) * 86400000;
+          else if (hMatch) postedMs = nowMs - parseInt(hMatch[1], 10) * 3600000;
+
+          const cleanKey = ad.href.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '_').slice(0, 70);
+          const id = `autotempest:${cleanKey}`;
+          const finalTrans = meta.transmission !== 'Unknown' ? meta.transmission : (q.forcedTrans || 'Unknown');
+          const finalBody = meta.body_style !== 'Coupe' ? meta.body_style : (q.forcedBody || meta.body_style);
+
+          byId.set(id, {
+            id,
+            source: 'autotempest',
+            source_name: 'AutoTempest',
+            listing_type: /privateauto|craigslist/i.test(ad.href) ? 'private' : 'dealer',
+            title,
+            url: ad.href,
+            image_url: ad.img,
+            year: meta.year,
+            generation: meta.generation,
+            model: meta.model,
+            body_style: finalBody,
+            transmission: finalTrans,
+            mileage: meta.mileage,
+            price: meta.price,
+            price_label: 'Asking',
+            no_reserve: 0,
+            location: ad.locText || 'United States',
+            posted_at: new Date(postedMs).toISOString(),
+            ends_at: null,
+            raw_excerpt: ad.text.slice(0, 240) || null,
+          });
+        }
+      });
+    } catch {
+      // continue to next query
+    }
+  }
+
+  return { listings: Array.from(byId.values()), sales: [] };
 }
 
 async function scrapeTrueCarBrowser() {
@@ -634,6 +731,19 @@ async function scrapeDupontRegistryBrowser() {
   });
 }
 
+async function scrapeFilteredLive(filters = {}) {
+  const results = [];
+  for (const fn of [scrapeAutoTempestBrowser, scrapePorscheFinderBrowser]) {
+    try {
+      const out = await fn(filters);
+      if (out?.listings?.length) results.push(...out.listings);
+    } catch {
+      // continue to next source
+    }
+  }
+  return results;
+}
+
 module.exports = {
   scrapeAutotraderBrowser,
   scrapeCarsAndBidsBrowser,
@@ -643,4 +753,5 @@ module.exports = {
   scrapeAutoTempestBrowser,
   scrapeTrueCarBrowser,
   scrapeDupontRegistryBrowser,
+  scrapeFilteredLive,
 };

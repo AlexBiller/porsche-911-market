@@ -12,6 +12,7 @@ const {
   getPriceHistory,
 } = require('./db');
 const { syncAllSources } = require('./scrapers');
+const { scrapeFilteredLive } = require('./scrapers/browser');
 const { scoreListing, findCompsForListing } = require('./scoring');
 const { parseListingMetadata, inferSubgeneration, parseOriginalMsrp, upgradeImageUrl } = require('./parser');
 const { buildExternalSearchLinks } = require('./externalSearch');
@@ -398,6 +399,22 @@ function createApp(db) {
     }
     return { results, alerts_triggered: alertsTriggered };
   }
+
+  app.post('/api/search-live', async (req, res) => {
+    try {
+      const filters = req.body || {};
+      const found = await scrapeFilteredLive(filters);
+      let inserted = 0;
+      for (const l of found) {
+        const existed = db.prepare('SELECT 1 FROM listings WHERE id = ?').get(l.id);
+        upsertListing(db, l);
+        if (!existed) inserted++;
+      }
+      res.json({ status: 'ok', found: found.length, newly_added: inserted });
+    } catch (err) {
+      res.status(500).json({ status: 'error', error: err.message });
+    }
+  });
 
   app.post('/api/sync', async (_req, res) => {
     try {
