@@ -356,7 +356,22 @@ async function scrapePorscheFinderBrowser(filters = {}) {
             if (!/\$[\d,]+/.test(text)) return;
             seen.add(href);
             const heading = card.querySelector('h2, h3, h4')?.innerText?.trim() || a.innerText?.trim() || '';
-            const img = card.querySelector('img')?.src || null;
+            let img = null;
+            // Porsche Finder puts high-res images inside <picture><source srcset="... 960w">
+            for (const srcEl of card.querySelectorAll('source[srcset]')) {
+              const ss = srcEl.getAttribute('srcset') || '';
+              const parts = ss.split(',').map((s) => s.trim().split(/\s+/)[0]).filter(Boolean);
+              if (parts.length) {
+                img = parts[parts.length - 1]; // highest resolution (e.g. 960w)
+                break;
+              }
+            }
+            if (!img) {
+              for (const im of card.querySelectorAll('img')) {
+                const s = im.src || im.getAttribute('data-src') || '';
+                if (s && /^https?:/.test(s)) { img = s; break; }
+              }
+            }
             items.push({ href, heading, text, img });
           });
           return items;
@@ -533,7 +548,14 @@ async function scrapeAutoTempestBrowser(filters = {}) {
     try {
       await withCdpPage(async (page) => {
         await page.goto(q.url, { waitUntil: 'domcontentloaded', timeout: 24000 });
-        await page.waitForTimeout(4200);
+        await page.waitForTimeout(3500);
+        // Trigger lazy-loaded background-image thumbnails on AutoTempest
+        for (let step = 0; step < 5; step++) {
+          await page.evaluate(() => window.scrollBy(0, 1200));
+          await page.waitForTimeout(350);
+        }
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(400);
 
         const rawAds = await page.evaluate(() => {
           const items = [];
@@ -551,11 +573,22 @@ async function scrapeAutoTempestBrowser(filters = {}) {
               (c.querySelector('.listing-title, h2, h3')?.innerText || titleMatch?.[0] || '').replace(/\s+/g, ' ').trim();
 
             let img = null;
-            for (const im of c.querySelectorAll('img')) {
-              const src = im.getAttribute('data-src') || im.src || '';
-              if (src && !/source-logos|logo|\.svg/i.test(src)) {
-                img = src;
+            // AutoTempest renders vehicle photos via inline style background-image on .image
+            for (const bgEl of c.querySelectorAll('.image, [style*="background-image"]')) {
+              const style = bgEl.getAttribute('style') || '';
+              const m = style.match(/url\(["']?(https?:\/\/[^"')]+|\/\/[^"')]+)["']?\)/i);
+              if (m && m[1] && !/res-placeholder|source-logos|\.svg/i.test(m[1])) {
+                img = m[1].startsWith('//') ? `https:${m[1]}` : m[1];
                 break;
+              }
+            }
+            if (!img) {
+              for (const im of c.querySelectorAll('img')) {
+                const src = im.getAttribute('data-src') || im.src || '';
+                if (src && !/source-logos|logo|\.svg/i.test(src)) {
+                  img = src;
+                  break;
+                }
               }
             }
             const dateText = (c.querySelector('.date')?.innerText || '').trim();
