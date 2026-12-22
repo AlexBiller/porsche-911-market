@@ -150,7 +150,14 @@ async function scrapeCarsAndBidsBrowser() {
       waitUntil: 'domcontentloaded',
       timeout: 22000,
     });
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(4000);
+    // Scroll to trigger lazy-loaded Cars & Bids thumbnails
+    for (let step = 0; step < 8; step++) {
+      await page.evaluate(() => window.scrollBy(0, 1000));
+      await page.waitForTimeout(300);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
 
     const rawItems = await page.evaluate(() => {
       const cards = [];
@@ -164,9 +171,10 @@ async function scrapeCarsAndBidsBrowser() {
         const title = (el.querySelector('.auction-title')?.innerText || titleLink.innerText || '').trim();
         const subtitle = (el.querySelector('.auction-subtitle')?.innerText || '').trim();
         const location = (el.querySelector('.auction-loc')?.innerText || '').trim();
-        const img = el.querySelector('img')?.src || null;
+        const imEl = el.querySelector('img');
+        const img = imEl?.currentSrc || imEl?.src || imEl?.getAttribute('data-src') || null;
         const text = (el.innerText || '').replace(/\s+/g, ' ').trim();
-        const isPast = /\b(sold\s+for|bid\s+to)\b/i.test(text);
+        const isPast = /\b(sold\s+for|bid\s+to|ended\s+\d)\b/i.test(text);
         cards.push({ href, title, subtitle, location, img, text, isPast });
       });
       return cards;
@@ -551,10 +559,14 @@ async function scrapeAutoTempestBrowser(filters = {}) {
       await withCdpPage(async (page) => {
         await page.goto(q.url, { waitUntil: 'domcontentloaded', timeout: 24000 });
         await page.waitForTimeout(3500);
-        // Trigger lazy-loaded background-image thumbnails on AutoTempest
-        for (let step = 0; step < 5; step++) {
-          await page.evaluate(() => window.scrollBy(0, 1200));
-          await page.waitForTimeout(350);
+        // Trigger ALL lazy-loaded background-image thumbnails down the full AutoTempest results list
+        for (let step = 0; step < 14; step++) {
+          const atBottom = await page.evaluate(() => {
+            window.scrollBy(0, 1400);
+            return window.scrollY + window.innerHeight >= document.body.scrollHeight - 100;
+          });
+          await page.waitForTimeout(320);
+          if (atBottom) break;
         }
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.waitForTimeout(400);

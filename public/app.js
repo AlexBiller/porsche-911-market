@@ -335,7 +335,7 @@
             : 'Insufficient comps';
 
         const imgHtml = item.image_url
-          ? `<img src="${esc(item.image_url)}" alt="${esc(item.title)}" loading="lazy" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+          ? `<img src="${esc(item.image_url)}" alt="${esc(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
              <div class="card-placeholder" style="display:none;">PORSCHE 911</div>`
           : `<div class="card-placeholder">PORSCHE 911</div>`;
 
