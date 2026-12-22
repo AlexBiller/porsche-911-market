@@ -32,6 +32,7 @@ const SOURCE_DISPLAY_NAMES = {
   dupont_registry: 'duPont REGISTRY',
   cargurus: 'CarGurus',
   hemmings: 'Hemmings',
+  classic_com: 'Classic.com',
   elferspot: 'Elferspot',
   manual: 'Imported',
 };

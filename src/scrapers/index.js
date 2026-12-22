@@ -10,6 +10,7 @@ const {
   scrapeAutoTempestBrowser,
   scrapeTrueCarBrowser,
   scrapeDupontRegistryBrowser,
+  scrapeClassicComBrowser,
 } = require('./browser');
 const {
   upsertListing,
@@ -25,6 +26,7 @@ const HTTP_SOURCES = [
 ];
 
 const BROWSER_SOURCES = [
+  { key: 'classic_com', name: 'Classic.com', fn: scrapeClassicComBrowser, mode: 'browser' },
   { key: 'autotempest', name: 'AutoTempest', fn: scrapeAutoTempestBrowser, mode: 'browser' },
   { key: 'cars_and_bids', name: 'Cars & Bids', fn: scrapeCarsAndBidsBrowser, mode: 'browser' },
   { key: 'porsche_finder', name: 'Porsche Finder', fn: scrapePorscheFinderBrowser, mode: 'browser' },
