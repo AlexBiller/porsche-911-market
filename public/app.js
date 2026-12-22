@@ -267,11 +267,11 @@
   }
 
   function renderKpis(stats) {
-    $('kpi-matching').textContent = stats.total_matching ?? '0';
+    $('kpi-matching').textContent = stats.active_listings ?? stats.total_matching ?? '0';
     $('kpi-new-today').textContent = stats.new_today ?? '0';
     $('kpi-median').textContent = stats.median_price ? fmtMoney(stats.median_price) : '—';
     $('kpi-score').textContent = stats.avg_value_score != null ? `${stats.avg_value_score}/100` : '—';
-    $('kpi-sales').textContent = stats.sales_comps_count ?? '0';
+    $('kpi-sales').textContent = stats.completed_sales_tracked ?? stats.sales_comps_count ?? '0';
     $('kpi-saved').textContent = stats.saved_count ?? '0';
     $('garage-tab-count').textContent = stats.saved_count ?? '0';
   }

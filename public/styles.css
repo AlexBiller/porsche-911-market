@@ -81,12 +81,12 @@ button, input, select, textarea {
 .topbar-inner {
   max-width: 1460px;
   margin: 0 auto;
-  padding: 0.75rem 1.5rem;
+  padding: 0.65rem 1.25rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
+  gap: 0.75rem;
+  flex-wrap: nowrap;
 }
 
 .brand {
@@ -288,7 +288,7 @@ button, input, select, textarea {
   border-radius: var(--radius-lg);
   background: linear-gradient(180deg, var(--studio-top) 0%, var(--studio-mid) 58%, var(--studio-bot) 100%);
   color: #ffffff;
-  padding: 1.35rem 1.75rem 1.5rem;
+  padding: 1.25rem 1.75rem 1.4rem;
   margin-bottom: 1.5rem;
   box-shadow: var(--shadow-md);
 }
@@ -297,7 +297,7 @@ button, input, select, textarea {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.25rem;
   position: relative;
   z-index: 2;
 }
@@ -311,14 +311,14 @@ button, input, select, textarea {
 
 .hero-wordmark-bg {
   position: absolute;
-  top: 44%;
+  top: 26%;
   left: 50%;
-  transform: translate(-50%, -55%);
+  transform: translate(-50%, -35%);
   font-family: var(--font-body);
   font-size: clamp(4.2rem, 11vw, 9.6rem);
   font-weight: 700;
   letter-spacing: 0.28em;
-  color: rgba(255, 255, 255, 0.065);
+  color: rgba(255, 255, 255, 0.075);
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
@@ -326,12 +326,10 @@ button, input, select, textarea {
 }
 
 .hero-bg-silhouette {
-  position: absolute;
-  left: 50%;
-  top: 0.35rem;
-  transform: translateX(-50%);
-  width: min(680px, 88%);
-  color: rgba(255, 255, 255, 0.22);
+  position: relative;
+  margin: 0.15rem auto 0.6rem;
+  width: min(560px, 85%);
+  color: rgba(255, 255, 255, 0.42);
   pointer-events: none;
   z-index: 1;
 }
