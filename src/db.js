@@ -127,7 +127,7 @@ function openDatabase(dbPath = DEFAULT_DB_PATH) {
 
 function upsertListing(db, item) {
   const now = new Date().toISOString();
-  const postedAt = item.posted_at || now;
+  const postedAt = item.posted_at || '';
   const stmt = db.prepare(`
     INSERT INTO listings (
       id, source, source_name, listing_type, title, url, image_url,
@@ -161,7 +161,8 @@ function upsertListing(db, item) {
       location = COALESCE(excluded.location, listings.location),
       vin = COALESCE(excluded.vin, listings.vin),
       posted_at = CASE
-        WHEN excluded.posted_at < listings.posted_at THEN excluded.posted_at
+        WHEN excluded.posted_at != '' AND (listings.posted_at = '' OR excluded.posted_at < listings.posted_at)
+        THEN excluded.posted_at
         ELSE listings.posted_at
       END,
       ends_at = COALESCE(excluded.ends_at, listings.ends_at),

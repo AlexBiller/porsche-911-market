@@ -182,8 +182,13 @@ function createApp(db) {
       if (sort === 'dom_desc') {
         return (b.days_on_market ?? 0) - (a.days_on_market ?? 0);
       }
-      // Default: newest posted first
-      return new Date(b.posted_at).getTime() - new Date(a.posted_at).getTime();
+      // Default: newest posted first (real published dates first, then undated listings)
+      const aKnown = a.dom_known ? 1 : 0;
+      const bKnown = b.dom_known ? 1 : 0;
+      if (aKnown !== bKnown) return bKnown - aKnown;
+      const aMs = a.posted_at ? new Date(a.posted_at).getTime() : new Date(a.first_seen_at || 0).getTime();
+      const bMs = b.posted_at ? new Date(b.posted_at).getTime() : new Date(b.first_seen_at || 0).getTime();
+      return bMs - aMs;
     });
 
     const pricedFiltered = filtered.filter((i) => i.price != null && i.price > 0);
@@ -205,7 +210,7 @@ function createApp(db) {
         completed_sales_tracked: allSales.length,
         median_price: medianPrice,
         avg_value_score: avgValueScore,
-        new_today: filtered.filter((i) => i.days_on_market === 0).length,
+        new_today: filtered.filter((i) => i.dom_known && i.days_on_market === 0).length,
         saved_count: garageMap.size,
       },
       filter_options: {

@@ -326,7 +326,7 @@
 
     grid.innerHTML = items
       .map((item) => {
-        const isFresh = (item.days_on_market ?? 99) <= 1;
+        const isFresh = item.dom_known !== false && item.days_on_market != null && item.days_on_market <= 1;
         const deltaText =
           item.price_vs_market_pct != null
             ? `${item.price_vs_market_pct > 0 ? '+' : ''}${item.price_vs_market_pct}% vs est. ${fmtMoney(item.estimated_market_value)}`
@@ -396,6 +396,7 @@
               <span class="spec-chip">${esc(item.body_style || 'Coupe')}</span>
               <span class="spec-chip">${esc(item.transmission || 'Unknown')}</span>
               <span class="spec-chip">${fmtMiles(item.mileage)}</span>
+              ${item.location ? `<span class="spec-chip spec-loc"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" style="vertical-align:-1px;margin-right:3px"><path d="M8 14s5-4.35 5-8A5 5 0 1 0 3 6c0 3.65 5 8 5 8z"/><circle cx="8" cy="6" r="1.6"/></svg>${esc(item.location)}</span>` : ''}
             </div>
 
             <div class="card-actions">

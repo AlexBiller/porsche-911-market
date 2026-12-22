@@ -89,19 +89,32 @@ function weightedMedian(entries) {
   return sorted[sorted.length - 1].value;
 }
 
-function computeDaysOnMarket(postedAt, endsAt, listingType, nowMs = Date.now()) {
-  const postedMs = postedAt ? new Date(postedAt).getTime() : nowMs;
-  const diffMs = Math.max(0, nowMs - (Number.isNaN(postedMs) ? nowMs : postedMs));
-  const days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
+function computeDaysOnMarket(postedAt, endsAt, listingType, nowMs = Date.now(), firstSeenAt = null) {
+  let days = null;
+  let domLabel = 'Date N/A';
+  let domKnown = false;
 
-  let domLabel;
-  if (days === 0) {
-    const hours = Math.floor(diffMs / (60 * 60 * 1000));
-    domLabel = hours <= 1 ? 'Just posted' : `New Today (${hours}h)`;
-  } else if (days === 1) {
-    domLabel = '1d on market';
-  } else {
-    domLabel = `${days}d on market`;
+  if (postedAt) {
+    const postedMs = new Date(postedAt).getTime();
+    if (!Number.isNaN(postedMs)) {
+      domKnown = true;
+      const diffMs = Math.max(0, nowMs - postedMs);
+      days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
+      if (days === 0) {
+        const hours = Math.floor(diffMs / (60 * 60 * 1000));
+        domLabel = hours <= 1 ? 'Just posted' : `New Today (${hours}h)`;
+      } else if (days === 1) {
+        domLabel = '1d on market';
+      } else {
+        domLabel = `${days}d on market`;
+      }
+    }
+  } else if (firstSeenAt) {
+    const seenMs = new Date(firstSeenAt).getTime();
+    if (!Number.isNaN(seenMs)) {
+      const trackedDays = Math.floor(Math.max(0, nowMs - seenMs) / (24 * 60 * 60 * 1000));
+      domLabel = trackedDays >= 1 ? `Tracked ${trackedDays}d` : 'Date N/A';
+    }
   }
 
   let hoursLeft = null;
@@ -121,7 +134,7 @@ function computeDaysOnMarket(postedAt, endsAt, listingType, nowMs = Date.now()) 
     }
   }
 
-  return { days_on_market: days, dom_label: domLabel, hours_left: hoursLeft, time_left_label: timeLeftLabel };
+  return { days_on_market: days, dom_label: domLabel, dom_known: domKnown, hours_left: hoursLeft, time_left_label: timeLeftLabel };
 }
 
 function findCompsForListing(listing, completedSales, activeListings) {
@@ -166,7 +179,7 @@ function findCompsForListing(listing, completedSales, activeListings) {
 }
 
 function scoreListing(listing, completedSales, activeListings, nowMs = Date.now()) {
-  const dom = computeDaysOnMarket(listing.posted_at, listing.ends_at, listing.listing_type, nowMs);
+  const dom = computeDaysOnMarket(listing.posted_at, listing.ends_at, listing.listing_type, nowMs, listing.first_seen_at);
   const { usedSales, usedPeers, compScope } = findCompsForListing(listing, completedSales, activeListings);
 
   const weightedValues = [];

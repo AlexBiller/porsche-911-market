@@ -264,6 +264,76 @@ function upgradeImageUrl(url) {
   return u;
 }
 
+const MONTHS_MAP = {
+  jan: 0, january: 0,
+  feb: 1, february: 1,
+  mar: 2, march: 2,
+  apr: 3, april: 3,
+  may: 4,
+  jun: 5, june: 5,
+  jul: 6, july: 6,
+  aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8,
+  oct: 9, october: 9,
+  nov: 10, november: 10,
+  dec: 11, december: 11,
+};
+
+function parseListingDate(text = '', nowMs = Date.now()) {
+  const s = String(text || '').trim();
+  if (!s) return null;
+
+  const hrMatch = s.match(/\b(\d+)\s*(?:hr|hrs|hour|hours)\s*ago\b/i);
+  if (hrMatch) return new Date(nowMs - parseInt(hrMatch[1], 10) * 3600000).toISOString();
+
+  const dayMatch = s.match(/\b(\d+)\+?\s*(?:d|day|days)\s*ago\b/i);
+  if (dayMatch) return new Date(nowMs - parseInt(dayMatch[1], 10) * 86400000).toISOString();
+
+  const wkMatch = s.match(/\b(\d+)\+?\s*(?:wk|wks|week|weeks)\s*ago\b/i);
+  if (wkMatch) return new Date(nowMs - parseInt(wkMatch[1], 10) * 7 * 86400000).toISOString();
+
+  const moMatch = s.match(/\b(\d+)\+?\s*(?:mo|mos|month|months)\s*ago\b/i);
+  if (moMatch) return new Date(nowMs - parseInt(moMatch[1], 10) * 30 * 86400000).toISOString();
+
+  if (/\byesterday\b/i.test(s)) return new Date(nowMs - 86400000).toISOString();
+  if (/\b(?:listed\s+)?today\b/i.test(s)) return new Date(nowMs - 3600000).toISOString();
+
+  const calMatch = s.match(
+    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/i
+  );
+  if (calMatch) {
+    const month = MONTHS_MAP[calMatch[1].toLowerCase()];
+    const day = parseInt(calMatch[2], 10);
+    const nowDate = new Date(nowMs);
+    const year = calMatch[3] ? parseInt(calMatch[3], 10) : nowDate.getUTCFullYear();
+    if (month != null && day >= 1 && day <= 31) {
+      let dt = Date.UTC(year, month, day, 12, 0, 0);
+      if (!calMatch[3] && dt > nowMs + 3 * 86400000) {
+        dt = Date.UTC(year - 1, month, day, 12, 0, 0);
+      }
+      return new Date(dt).toISOString();
+    }
+  }
+
+  return null;
+}
+
+function cleanLocation(raw = '', url = '') {
+  const s = String(raw || '').split('\n')[0].replace(/\(\d+[^)]*\)/g, '').trim();
+  if (s && !/^ended\b/i.test(s) && s.length >= 3) {
+    const cityState = s.match(/\b([A-Za-z][A-Za-z.\s-]{1,28},\s*[A-Z]{2})\b/);
+    if (cityState) return cityState[1].trim();
+    if (!/^united states$/i.test(s)) return s.slice(0, 42);
+  }
+  // Extract city-state from Hemmings-style URLs: /1996-porsche-911-beverly-hills-ca-2984078
+  const hem = String(url || '').match(/porsche-911-(?:[a-z0-9-]+-)?([a-z-]+)-([a-z]{2})-\d{5,}/i);
+  if (hem) {
+    const city = hem[1].split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    return `${city}, ${hem[2].toUpperCase()}`;
+  }
+  return s || 'United States';
+}
+
 module.exports = {
   isPorsche911,
   parseYear,
@@ -277,4 +347,6 @@ module.exports = {
   parseListingMetadata,
   parseOriginalMsrp,
   upgradeImageUrl,
+  parseListingDate,
+  cleanLocation,
 };

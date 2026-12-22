@@ -1,5 +1,5 @@
 const { chromium } = require('playwright-core');
-const { isPorsche911, parseListingMetadata, parsePrice } = require('../parser');
+const { isPorsche911, parseListingMetadata, parsePrice, parseListingDate, cleanLocation } = require('../parser');
 
 const CDP_URL = process.env.CHROME_CDP_URL || 'http://localhost:29229';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -135,7 +135,7 @@ async function scrapeAutotraderBrowser() {
         exterior_color: c.color,
         location: loc,
         vin: c.vin,
-        posted_at: now,
+        posted_at: null,
         ends_at: null,
         raw_excerpt: (c.description || '').slice(0, 220) || null,
       });
@@ -297,7 +297,7 @@ async function scrapePcaMartBrowser() {
         price_label: 'PCA Member Asking',
         no_reserve: 0,
         location: 'United States',
-        posted_at: now,
+        posted_at: null,
         ends_at: null,
         raw_excerpt: ad.text.slice(0, 220) || null,
       });
@@ -372,7 +372,9 @@ async function scrapePorscheFinderBrowser(filters = {}) {
                 if (s && /^https?:/.test(s)) { img = s; break; }
               }
             }
-            items.push({ href, heading, text, img });
+            const locMatch = text.match(/\b(Porsche\s+[A-Z][A-Za-z\s.&-]{2,32}|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?,\s*[A-Z]{2})\b/);
+            const dealerLoc = locMatch ? locMatch[1].trim() : null;
+            items.push({ href, heading, text, img, dealerLoc });
           });
           return items;
         });
@@ -405,8 +407,8 @@ async function scrapePorscheFinderBrowser(filters = {}) {
             price: meta.price,
             price_label: isNew ? 'MSRP' : isCpo ? 'Porsche CPO' : 'Porsche Dealer',
             no_reserve: 0,
-            location: 'Porsche Dealer (US)',
-            posted_at: now,
+            location: c.dealerLoc || 'Porsche Dealer (US)',
+            posted_at: null,
             ends_at: null,
             raw_excerpt: c.text.slice(0, 220) || null,
           });
@@ -469,7 +471,7 @@ async function scrapeHemmingsBrowser() {
         price_label: 'Asking',
         no_reserve: 0,
         location: 'United States',
-        posted_at: now,
+        posted_at: null,
         ends_at: null,
         raw_excerpt: ad.text.slice(0, 220) || null,
       });
@@ -603,12 +605,7 @@ async function scrapeAutoTempestBrowser(filters = {}) {
           if (!title || !isPorsche911(title, ad.text)) continue;
           const meta = parseListingMetadata(title, `${ad.text} ${ad.href}`);
 
-          let postedMs = nowMs;
-          const dMatch = ad.dateText.match(/(\d+)\s*day/i);
-          const hMatch = ad.dateText.match(/(\d+)\s*hour/i);
-          if (dMatch) postedMs = nowMs - parseInt(dMatch[1], 10) * 86400000;
-          else if (hMatch) postedMs = nowMs - parseInt(hMatch[1], 10) * 3600000;
-
+          const postedIso = parseListingDate(`${ad.dateText} ${ad.text}`, nowMs);
           const cleanKey = ad.href.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '_').slice(0, 70);
           const id = `autotempest:${cleanKey}`;
           const finalTrans = meta.transmission !== 'Unknown' ? meta.transmission : (q.forcedTrans || 'Unknown');
@@ -631,8 +628,8 @@ async function scrapeAutoTempestBrowser(filters = {}) {
             price: meta.price,
             price_label: 'Asking',
             no_reserve: 0,
-            location: ad.locText || 'United States',
-            posted_at: new Date(postedMs).toISOString(),
+            location: cleanLocation(ad.locText, ad.href),
+            posted_at: postedIso,
             ends_at: null,
             raw_excerpt: ad.text.slice(0, 240) || null,
           });
@@ -696,7 +693,7 @@ async function scrapeTrueCarBrowser() {
         price_label: 'TrueCar Price',
         no_reserve: 0,
         location: 'United States',
-        posted_at: now,
+        posted_at: null,
         ends_at: null,
         raw_excerpt: ad.text.slice(0, 220) || null,
       });
@@ -755,7 +752,7 @@ async function scrapeDupontRegistryBrowser() {
         price_label: 'Exotic Dealer',
         no_reserve: 0,
         location: 'United States',
-        posted_at: now,
+        posted_at: null,
         ends_at: null,
         raw_excerpt: ad.text.slice(0, 220) || null,
       });
