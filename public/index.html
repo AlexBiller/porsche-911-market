@@ -25,25 +25,39 @@
         </div>
       </div>
 
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="listings" role="tab" aria-selected="true">Live Market</button>
-        <button class="tab" data-tab="garage" role="tab" aria-selected="false">
-          My Garage <span class="tab-count" id="garage-tab-count">0</span>
-        </button>
-        <button class="tab" data-tab="sales" role="tab" aria-selected="false">Sales Comps</button>
-        <button class="tab" data-tab="alerts" role="tab" aria-selected="false">
-          Alerts <span class="tab-count" id="alerts-tab-count">0</span>
-        </button>
-        <button class="tab" data-tab="sites" role="tab" aria-selected="false">Sources</button>
-      </nav>
+      <button id="btn-mobile-menu" class="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false">
+        <svg class="icon-hamburger" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+        <svg class="icon-close" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="6" y1="6" x2="18" y2="18" />
+          <line x1="18" y1="6" x2="6" y2="18" />
+        </svg>
+      </button>
 
-      <div class="topbar-actions">
-        <button id="btn-open-alert" class="btn btn-gold">✉ Email Alert</button>
-        <button id="btn-add-listing" class="btn btn-secondary">+ Track Car</button>
-        <button id="btn-sync" class="btn btn-primary" title="Auto-refreshes every 60 minutes">
-          <span class="sync-dot"></span>
-          <span id="sync-label">Refresh Live</span>
-        </button>
+      <div class="topbar-menu" id="topbar-menu">
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="listings" role="tab" aria-selected="true">Live Market</button>
+          <button class="tab" data-tab="garage" role="tab" aria-selected="false">
+            My Garage <span class="tab-count" id="garage-tab-count">0</span>
+          </button>
+          <button class="tab" data-tab="sales" role="tab" aria-selected="false">Sales Comps</button>
+          <button class="tab" data-tab="alerts" role="tab" aria-selected="false">
+            Alerts <span class="tab-count" id="alerts-tab-count">0</span>
+          </button>
+          <button class="tab" data-tab="sites" role="tab" aria-selected="false">Sources</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button id="btn-open-alert" class="btn btn-gold">✉ Email Alert</button>
+          <button id="btn-add-listing" class="btn btn-secondary">+ Track Car</button>
+          <button id="btn-sync" class="btn btn-primary" title="Auto-refreshes every 60 minutes">
+            <span class="sync-dot"></span>
+            <span id="sync-label">Refresh Live</span>
+          </button>
+        </div>
       </div>
     </div>
   </header>

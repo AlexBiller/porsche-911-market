@@ -1158,6 +1158,24 @@
       }
     });
 
+    // Mobile hamburger menu
+    const mobileMenuBtn = $('btn-mobile-menu');
+    const topbarMenu = $('topbar-menu');
+    const closeMobileMenu = () => {
+      if (!topbarMenu || !mobileMenuBtn) return;
+      topbarMenu.classList.remove('open');
+      mobileMenuBtn.setAttribute('aria-expanded', 'false');
+    };
+    if (mobileMenuBtn && topbarMenu) {
+      mobileMenuBtn.addEventListener('click', () => {
+        const isOpen = topbarMenu.classList.toggle('open');
+        mobileMenuBtn.setAttribute('aria-expanded', String(isOpen));
+      });
+      topbarMenu.querySelectorAll('.tab, .btn').forEach((el) => {
+        el.addEventListener('click', closeMobileMenu);
+      });
+    }
+
     // Sales filters
     $('sales-filter-gen').addEventListener('change', loadSales);
     $('sales-filter-trans').addEventListener('change', loadSales);
