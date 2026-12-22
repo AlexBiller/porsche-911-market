@@ -2,12 +2,11 @@ const cheerio = require('cheerio');
 const { fetchHtml } = require('./http');
 const { isPorsche911, parseListingMetadata } = require('../parser');
 
-const RENNLIST_URLS = [
-  'https://rennlist.com/forums/market/vehicles/',
-  'https://rennlist.com/forums/market/vehicles/?page=2',
-  'https://rennlist.com/forums/market/vehicles/?page=3',
-  'https://rennlist.com/forums/market/vehicles/?page=4',
-];
+const RENNLIST_URLS = Array.from(
+  { length: 8 },
+  (_, i) =>
+    `https://rennlist.com/forums/market/vehicles?type%5B0%5D=1&status%5B0%5D=0&sortby=lastpost_desc&page=${i + 1}`
+);
 
 function parseStartedDate(text) {
   const m = String(text || '').match(/Started:\s*([A-Za-z]+\s+\d{1,2},\s*\d{4}|Today|Yesterday)/i);

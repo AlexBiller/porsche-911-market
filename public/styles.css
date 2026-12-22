@@ -327,11 +327,18 @@ button, input, select, textarea {
 
 .hero-bg-silhouette {
   position: relative;
-  margin: 0.15rem auto 0.6rem;
-  width: min(560px, 85%);
-  color: rgba(255, 255, 255, 0.42);
+  margin: 0.25rem auto 0.65rem;
+  width: min(540px, 88%);
   pointer-events: none;
   z-index: 1;
+}
+
+.hero-bg-silhouette img {
+  width: 100%;
+  height: auto;
+  display: block;
+  opacity: 0.85;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.35));
 }
 
 .kpi-strip {
