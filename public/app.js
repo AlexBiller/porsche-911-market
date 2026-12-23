@@ -22,6 +22,9 @@
   let availableModels = [];
   let availableSources = [];
   let lastListingsData = null;
+  let currentUser = null;
+  let storageBackend = 'sqlite';
+  let authMode = 'login';
 
   const $ = (id) => document.getElementById(id);
 
@@ -426,9 +429,15 @@
   const GARAGE_STORAGE_KEY = 'porsche911_garage_v1';
   const listingsById = new Map();
 
-  function readLocalGarage() {
+  function getActiveGarageStorageKey() {
+    return currentUser && currentUser.email
+      ? `porsche911_garage_v2:${currentUser.email.toLowerCase()}`
+      : GARAGE_STORAGE_KEY;
+  }
+
+  function readLocalGarage(key = getActiveGarageStorageKey()) {
     try {
-      const raw = localStorage.getItem(GARAGE_STORAGE_KEY);
+      const raw = localStorage.getItem(key);
       const parsed = raw ? JSON.parse(raw) : {};
       return parsed && typeof parsed === 'object' ? parsed : {};
     } catch {
@@ -436,12 +445,104 @@
     }
   }
 
-  function writeLocalGarage(mapObj) {
+  function writeLocalGarage(mapObj, key = getActiveGarageStorageKey()) {
     try {
-      localStorage.setItem(GARAGE_STORAGE_KEY, JSON.stringify(mapObj));
+      localStorage.setItem(key, JSON.stringify(mapObj));
     } catch {
       // ignore storage quota errors
     }
+  }
+
+  function updateAuthUI() {
+    const authBtn = $('btn-auth');
+    const banner = $('garage-auth-banner');
+    const statusEl = $('garage-account-status');
+    if (authBtn) {
+      if (currentUser) {
+        const label = currentUser.name || currentUser.email.split('@')[0];
+        authBtn.textContent = label;
+        authBtn.title = `Signed in as ${currentUser.email}`;
+        authBtn.classList.add('btn-auth-signed-in');
+      } else {
+        authBtn.textContent = 'Sign In';
+        authBtn.title = 'Sign in to sync My Garage across devices & rebuilds';
+        authBtn.classList.remove('btn-auth-signed-in');
+      }
+    }
+    if (banner) {
+      banner.classList.toggle('hidden', Boolean(currentUser));
+    }
+    if (statusEl) {
+      if (currentUser) {
+        const storeLabel = storageBackend === 'postgres' ? 'cloud database' : 'account database';
+        statusEl.textContent = `Signed in as ${currentUser.email} · Synced to your ${storeLabel} across sessions.`;
+      } else {
+        statusEl.textContent = 'Guest mode (saved locally in this browser). Sign in to sync across devices & rebuilds.';
+      }
+    }
+  }
+
+  async function loadAuthStatus() {
+    try {
+      const res = await fetch('/api/auth/me');
+      if (res.ok) {
+        const data = await res.json();
+        currentUser = data.user || null;
+        storageBackend = data.storage_backend || 'sqlite';
+      }
+    } catch {
+      currentUser = null;
+    }
+    updateAuthUI();
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    const isReg = authMode === 'register';
+    $('auth-tab-login').classList.toggle('active', !isReg);
+    $('auth-tab-register').classList.toggle('active', isReg);
+    $('auth-name-field').classList.toggle('hidden', !isReg);
+    $('btn-auth-submit').textContent = isReg ? 'Create Account' : 'Sign In';
+    $('auth-password').setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
+    $('auth-helper-text').textContent = isReg
+      ? 'Create a free account to permanently tie your Garage saves to your email (any current browser saves are imported automatically).'
+      : 'Sign in to load your saved 911s on any browser or device.';
+    $('auth-error').classList.add('hidden');
+    $('auth-error').textContent = '';
+  }
+
+  function openAuthModal(defaultMode = 'login') {
+    const backdrop = $('auth-modal-backdrop');
+    if (!backdrop) return;
+    const form = $('auth-form');
+    const tabs = backdrop.querySelector('.auth-mode-tabs');
+    const signedInPanel = $('auth-signed-in-panel');
+
+    if (currentUser) {
+      $('auth-modal-title').textContent = 'Account';
+      tabs.classList.add('hidden');
+      form.classList.add('hidden');
+      signedInPanel.classList.remove('hidden');
+      $('auth-profile-name').textContent = currentUser.name || currentUser.email.split('@')[0];
+      $('auth-profile-email').textContent = currentUser.email;
+      $('auth-backend-note').textContent =
+        storageBackend === 'postgres'
+          ? 'Your My Garage saves are stored in managed PostgreSQL and persist across rebuilds and devices.'
+          : 'Your My Garage saves are tied to your account and mirrored locally.';
+    } else {
+      $('auth-modal-title').textContent = 'My 911 Market Account';
+      tabs.classList.remove('hidden');
+      form.classList.remove('hidden');
+      signedInPanel.classList.add('hidden');
+      setAuthMode(defaultMode);
+      $('auth-password').value = '';
+    }
+    backdrop.classList.remove('hidden');
+    if (!currentUser) $('auth-email').focus();
+  }
+
+  function closeAuthModal() {
+    $('auth-modal-backdrop')?.classList.add('hidden');
   }
 
   function pickSnapshot(item) {
@@ -1176,6 +1277,73 @@
       });
     }
 
+    // Auth modal & actions
+    $('btn-auth')?.addEventListener('click', () => openAuthModal('login'));
+    $('btn-garage-signin')?.addEventListener('click', () => openAuthModal('register'));
+    $('btn-close-auth-modal')?.addEventListener('click', closeAuthModal);
+    $('btn-cancel-auth-modal')?.addEventListener('click', closeAuthModal);
+    $('btn-auth-close-signed-in')?.addEventListener('click', closeAuthModal);
+    $('auth-modal-backdrop')?.addEventListener('click', (e) => {
+      if (e.target === $('auth-modal-backdrop')) closeAuthModal();
+    });
+    $('auth-tab-login')?.addEventListener('click', () => setAuthMode('login'));
+    $('auth-tab-register')?.addEventListener('click', () => setAuthMode('register'));
+
+    $('auth-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('auth-error');
+      errEl.classList.add('hidden');
+      const email = $('auth-email').value.trim();
+      const password = $('auth-password').value;
+      const name = $('auth-name').value.trim();
+      const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+      const guestLocal = readLocalGarage(GARAGE_STORAGE_KEY);
+
+      const submitBtn = $('btn-auth-submit');
+      submitBtn.disabled = true;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, name, local_garage: guestLocal }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.error || 'Authentication failed';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        currentUser = data.user;
+        storageBackend = data.storage_backend || storageBackend;
+        updateAuthUI();
+        closeAuthModal();
+        await syncLocalGarageWithServer();
+        await applyFilters();
+        if ($('tab-garage')?.classList.contains('active')) await loadGarage();
+        const extra = data.imported_count ? ` (${data.imported_count} saved cars imported)` : '';
+        showToast(authMode === 'register' ? `Account created${extra}` : `Signed in as ${currentUser.email}`);
+      } catch {
+        errEl.textContent = 'Network error. Please try again.';
+        errEl.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    $('btn-auth-logout')?.addEventListener('click', async () => {
+      try {
+        await fetch('/api/auth/logout', { method: 'POST' });
+      } catch {
+        // ignore
+      }
+      currentUser = null;
+      updateAuthUI();
+      closeAuthModal();
+      await applyFilters();
+      if ($('tab-garage')?.classList.contains('active')) await loadGarage();
+      showToast('Signed out');
+    });
+
     // Sales filters
     $('sales-filter-gen').addEventListener('change', loadSales);
     $('sales-filter-trans').addEventListener('change', loadSales);
@@ -1187,8 +1355,10 @@
   loadPersistedFilters();
   syncControlsFromState();
   wireEvents();
-  syncLocalGarageWithServer().finally(() => {
-    applyFilters();
-    loadAlerts();
-  });
+  loadAuthStatus()
+    .then(() => syncLocalGarageWithServer())
+    .finally(() => {
+      applyFilters();
+      loadAlerts();
+    });
 })();

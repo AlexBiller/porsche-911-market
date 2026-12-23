@@ -51,6 +51,7 @@
         </nav>
 
         <div class="topbar-actions">
+          <button id="btn-auth" class="btn btn-secondary" type="button">Sign In</button>
           <button id="btn-open-alert" class="btn btn-gold">✉ Email Alert</button>
           <button id="btn-add-listing" class="btn btn-secondary">+ Track Car</button>
           <button id="btn-sync" class="btn btn-primary" title="Auto-refreshes every 60 minutes">
@@ -257,7 +258,11 @@
       <div class="section-header">
         <div>
           <h2>My Garage — Saved &amp; Tracked 911s</h2>
-          <p class="muted">Persisted in SQLite. Tracks price drops, bid changes, target prices, and your personal PPI / seller notes.</p>
+          <p class="muted" id="garage-account-status">Tracks price drops, bid changes, target prices, and your personal PPI / seller notes.</p>
+        </div>
+        <div id="garage-auth-banner" class="garage-auth-banner hidden">
+          <span class="muted">Sign in to keep your Garage synced across devices &amp; rebuilds.</span>
+          <button type="button" id="btn-garage-signin" class="btn btn-primary btn-sm">Sign In / Create Account</button>
         </div>
       </div>
       <div id="garage-grid" class="garage-grid"></div>
@@ -497,6 +502,53 @@
           <button type="submit" class="btn btn-gold">Save Email Alert</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Account Sign In / Register Modal -->
+  <div id="auth-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="modal-header">
+        <h2 id="auth-modal-title">My 911 Market Account</h2>
+        <button id="btn-close-auth-modal" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="auth-mode-tabs" role="tablist">
+        <button type="button" id="auth-tab-login" class="auth-mode-tab active" data-auth-mode="login">Sign In</button>
+        <button type="button" id="auth-tab-register" class="auth-mode-tab" data-auth-mode="register">Create Account</button>
+      </div>
+      <form id="auth-form" class="modal-form">
+        <p class="auth-helper muted" id="auth-helper-text">
+          Sign in to sync your My Garage watchlist across devices, browsers, and server rebuilds.
+        </p>
+        <div class="field hidden" id="auth-name-field">
+          <label for="auth-name">Name (Optional)</label>
+          <input type="text" id="auth-name" placeholder="Alex" autocomplete="name" />
+        </div>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input type="email" id="auth-email" required placeholder="you@example.com" autocomplete="email" />
+        </div>
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <input type="password" id="auth-password" required minlength="6" placeholder="At least 6 characters" autocomplete="current-password" />
+        </div>
+        <div id="auth-error" class="auth-error hidden"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-auth-modal" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="btn-auth-submit" class="btn btn-primary">Sign In</button>
+        </div>
+      </form>
+      <div id="auth-signed-in-panel" class="modal-form hidden">
+        <div class="auth-profile-card">
+          <div class="auth-profile-name" id="auth-profile-name"></div>
+          <div class="muted" id="auth-profile-email"></div>
+          <div class="auth-backend-note muted" id="auth-backend-note"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-auth-close-signed-in" class="btn btn-ghost">Close</button>
+          <button type="button" id="btn-auth-logout" class="btn btn-secondary">Sign Out</button>
+        </div>
+      </div>
     </div>
   </div>
 

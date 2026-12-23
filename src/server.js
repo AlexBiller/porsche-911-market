@@ -5,12 +5,15 @@ const {
   openDatabase,
   upsertListing,
   getLatestSyncBySource,
-  saveToGarage,
-  updateGarageEntry,
-  removeFromGarage,
-  getGarageMap,
   getPriceHistory,
 } = require('./db');
+const {
+  SESSION_COOKIE,
+  createUserStore,
+  parseCookies,
+  setSessionCookie,
+  clearSessionCookie,
+} = require('./userStore');
 const { syncAllSources } = require('./scrapers');
 const { scrapeFilteredLive } = require('./scrapers/browser');
 const { scoreListing, findCompsForListing } = require('./scoring');
@@ -36,12 +39,109 @@ const SOURCE_DISPLAY_NAMES = {
   manual: 'Imported',
 };
 
-function createApp(db) {
+function createApp(db, opts = {}) {
   const app = express();
-  app.use(express.json());
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '2mb' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
+  const userStore = createUserStore(db, opts.databaseUrl !== undefined ? opts.databaseUrl : process.env.DATABASE_URL);
+  app.locals.userStore = userStore;
+
   let syncInFlight = null;
+
+  async function resolveUserId(req) {
+    const user = await userStore.getRequestUser(req);
+    return { user, userId: user ? user.id : 'guest' };
+  }
+
+  // Account & Session endpoints
+  app.get('/api/auth/me', async (req, res) => {
+    try {
+      const user = await userStore.getRequestUser(req);
+      res.json({ user, storage_backend: userStore.backend });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const { email, password, name, local_garage: localGarage } = req.body || {};
+      const user = await userStore.createUser({ email, password, name });
+      const token = await userStore.createSession(user.id);
+      setSessionCookie(req, res, token);
+
+      let importedCount = 0;
+      if (localGarage && typeof localGarage === 'object') {
+        for (const [listingId, rec] of Object.entries(localGarage)) {
+          if (!listingId) continue;
+          const liveRow = db.prepare('SELECT * FROM listings WHERE id = ?').get(listingId);
+          const snap = rec?.snapshot || (liveRow ? { ...liveRow } : null);
+          await userStore.saveGarageEntry(user.id, listingId, {
+            saved_price: liveRow?.price ?? snap?.price ?? null,
+            target_price: rec?.target_price ?? null,
+            status: rec?.status || 'Watching',
+            notes: rec?.notes || '',
+            snapshot: snap,
+          });
+          importedCount++;
+        }
+      }
+      // Also import any legacy guest saves from this server if the new account has none yet
+      if (importedCount === 0) {
+        importedCount += await userStore.importGuestSaves(user.id);
+      }
+
+      res.status(201).json({ user, imported_count: importedCount, storage_backend: userStore.backend });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const { email, password, local_garage: localGarage } = req.body || {};
+      const user = await userStore.authenticateUser({ email, password });
+      const token = await userStore.createSession(user.id);
+      setSessionCookie(req, res, token);
+
+      let mergedCount = 0;
+      if (localGarage && typeof localGarage === 'object') {
+        const existingMap = await userStore.getGarageMapForUser(user.id);
+        for (const [listingId, rec] of Object.entries(localGarage)) {
+          if (!listingId || existingMap.has(listingId)) continue;
+          const liveRow = db.prepare('SELECT * FROM listings WHERE id = ?').get(listingId);
+          const snap = rec?.snapshot || (liveRow ? { ...liveRow } : null);
+          await userStore.saveGarageEntry(user.id, listingId, {
+            saved_price: liveRow?.price ?? snap?.price ?? null,
+            target_price: rec?.target_price ?? null,
+            status: rec?.status || 'Watching',
+            notes: rec?.notes || '',
+            snapshot: snap,
+          });
+          mergedCount++;
+        }
+      }
+
+      res.json({ user, merged_count: mergedCount, storage_backend: userStore.backend });
+    } catch (err) {
+      res.status(401).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    try {
+      const cookies = parseCookies(req.headers.cookie || '');
+      if (cookies[SESSION_COOKIE]) {
+        await userStore.deleteSession(cookies[SESSION_COOKIE]);
+      }
+      clearSessionCookie(req, res);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
 
   function loadAllActive() {
     return db
@@ -57,7 +157,7 @@ function createApp(db) {
       .map((r) => ({ ...r }));
   }
 
-  app.get('/api/listings', (req, res) => {
+  app.get('/api/listings', async (req, res) => {
     const {
       yearMin,
       yearMax,
@@ -89,7 +189,8 @@ function createApp(db) {
 
     const allActive = loadAllActive();
     const allSales = loadAllSales();
-    const garageMap = getGarageMap(db);
+    const { userId } = await resolveUserId(req);
+    const garageMap = await userStore.getGarageMapForUser(userId);
 
     // Score every active listing against the full sales & active comp universe
     const scored = allActive.map((l) => {
@@ -231,7 +332,7 @@ function createApp(db) {
     });
   });
 
-  app.get('/api/listings/:id/comps', (req, res) => {
+  app.get('/api/listings/:id/comps', async (req, res) => {
     const id = req.params.id;
     const allActive = loadAllActive();
     const allSales = loadAllSales();
@@ -240,7 +341,8 @@ function createApp(db) {
       return res.status(404).json({ error: 'Listing not found' });
     }
     const target = { ...rawTarget };
-    const garageMap = getGarageMap(db);
+    const { userId } = await resolveUserId(req);
+    const garageMap = await userStore.getGarageMapForUser(userId);
     const g = garageMap.get(target.id) || null;
     const scored = {
       ...scoreListing(target, allSales, allActive),
@@ -262,71 +364,108 @@ function createApp(db) {
     });
   });
 
-  // Persistent My Garage watchlist endpoints
-  app.get('/api/garage', (_req, res) => {
-    const allActive = loadAllActive();
-    const allSales = loadAllSales();
-    const rows = db
-      .prepare(`
-        SELECT l.*, g.saved_at, g.saved_price, g.target_price, g.status AS garage_status, g.notes AS garage_notes
-        FROM saved_garage g
-        INNER JOIN listings l ON l.id = g.listing_id
-        ORDER BY g.saved_at DESC
-      `)
-      .all()
-      .map((r) => ({ ...r }));
+  // Persistent My Garage watchlist endpoints (per-user when signed in, 'guest' otherwise)
+  app.get('/api/garage', async (req, res) => {
+    try {
+      const allActive = loadAllActive();
+      const allSales = loadAllSales();
+      const { user, userId } = await resolveUserId(req);
+      const entries = await userStore.getGarageEntries(userId);
 
-    const items = rows.map((row) => {
-      const scored = scoreListing(row, allSales, allActive);
-      const priceChange =
-        row.saved_price != null && row.price != null ? row.price - row.saved_price : null;
-      return {
-        ...scored,
-        image_url: upgradeImageUrl(scored.image_url),
-        subgeneration: inferSubgeneration(row.year, row.generation, `${row.title} ${row.raw_excerpt || ''}`),
-        original_msrp: parseOriginalMsrp(`${row.title} ${row.raw_excerpt || ''}`) || (row.price_label === 'MSRP' ? row.price : null),
-        is_saved: true,
-        garage: {
-          listing_id: row.id,
-          saved_at: row.saved_at,
-          saved_price: row.saved_price,
-          target_price: row.target_price,
-          status: row.garage_status,
-          notes: row.garage_notes || '',
-          price_change: priceChange,
-        },
-        price_history: getPriceHistory(db, row.id),
-      };
-    });
+      const items = [];
+      for (const entry of entries) {
+        let liveRow = db.prepare('SELECT * FROM listings WHERE id = ?').get(entry.listing_id);
+        if (!liveRow && entry.snapshot && entry.snapshot.title && entry.snapshot.url) {
+          upsertListing(db, {
+            ...entry.snapshot,
+            id: entry.listing_id,
+            source: entry.snapshot.source || 'manual',
+            source_name: entry.snapshot.source_name || 'Saved',
+          });
+          liveRow = db.prepare('SELECT * FROM listings WHERE id = ?').get(entry.listing_id);
+        }
+        const row = liveRow ? { ...liveRow } : entry.snapshot ? { ...entry.snapshot, id: entry.listing_id } : null;
+        if (!row) continue;
 
-    res.json({ items, total: items.length });
-  });
+        const scored = scoreListing(row, allSales, allActive);
+        const priceChange =
+          entry.saved_price != null && row.price != null ? row.price - entry.saved_price : null;
+        items.push({
+          ...scored,
+          image_url: upgradeImageUrl(scored.image_url),
+          subgeneration: inferSubgeneration(row.year, row.generation, `${row.title} ${row.raw_excerpt || ''}`),
+          original_msrp:
+            parseOriginalMsrp(`${row.title} ${row.raw_excerpt || ''}`) ||
+            (row.price_label === 'MSRP' ? row.price : null),
+          is_saved: true,
+          garage: {
+            listing_id: row.id,
+            saved_at: entry.saved_at,
+            saved_price: entry.saved_price,
+            target_price: entry.target_price,
+            status: entry.status,
+            notes: entry.notes || '',
+            price_change: priceChange,
+          },
+          price_history: getPriceHistory(db, row.id),
+        });
+      }
 
-  app.post('/api/garage/:id', (req, res) => {
-    const body = req.body || {};
-    let entry = saveToGarage(db, req.params.id, body);
-    if (!entry && body.snapshot && body.snapshot.id && body.snapshot.title && body.snapshot.url) {
-      upsertListing(db, {
-        ...body.snapshot,
-        id: req.params.id,
-        source: body.snapshot.source || 'manual',
-        source_name: body.snapshot.source_name || 'Saved',
-      });
-      entry = saveToGarage(db, req.params.id, body);
+      res.json({ items, total: items.length, user, storage_backend: userStore.backend });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
     }
-    if (!entry) return res.status(404).json({ error: 'Listing not found' });
-    res.status(201).json({ saved: true, garage: entry });
   });
 
-  app.patch('/api/garage/:id', (req, res) => {
-    const entry = updateGarageEntry(db, req.params.id, req.body || {});
-    if (!entry) return res.status(404).json({ error: 'Saved listing not found' });
-    res.json({ updated: true, garage: entry });
+  app.post('/api/garage/:id', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const { userId } = await resolveUserId(req);
+      let liveRow = db.prepare('SELECT * FROM listings WHERE id = ?').get(req.params.id);
+      if (!liveRow && body.snapshot && body.snapshot.id && body.snapshot.title && body.snapshot.url) {
+        upsertListing(db, {
+          ...body.snapshot,
+          id: req.params.id,
+          source: body.snapshot.source || 'manual',
+          source_name: body.snapshot.source_name || 'Saved',
+        });
+        liveRow = db.prepare('SELECT * FROM listings WHERE id = ?').get(req.params.id);
+      }
+      if (!liveRow && !body.snapshot) return res.status(404).json({ error: 'Listing not found' });
+
+      const snap = body.snapshot || (liveRow ? { ...liveRow } : null);
+      const entry = await userStore.saveGarageEntry(userId, req.params.id, {
+        saved_price: liveRow?.price ?? snap?.price ?? null,
+        target_price: body.target_price ?? null,
+        status: body.status || 'Watching',
+        notes: body.notes || '',
+        snapshot: snap,
+      });
+      res.status(201).json({ saved: true, garage: entry });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
-  app.delete('/api/garage/:id', (req, res) => {
-    removeFromGarage(db, req.params.id);
-    res.json({ removed: true });
+  app.patch('/api/garage/:id', async (req, res) => {
+    try {
+      const { userId } = await resolveUserId(req);
+      const entry = await userStore.updateGarageItem(userId, req.params.id, req.body || {});
+      if (!entry) return res.status(404).json({ error: 'Saved listing not found' });
+      res.json({ updated: true, garage: entry });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/garage/:id', async (req, res) => {
+    try {
+      const { userId } = await resolveUserId(req);
+      await userStore.removeGarageItem(userId, req.params.id);
+      res.json({ removed: true });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   app.get('/api/sales', (req, res) => {

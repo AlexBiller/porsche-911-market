@@ -271,3 +271,100 @@ test('subgeneration, original MSRP, and high-res image URL upgrading work', () =
     'https://d2ujs0u2ekt0bo.cloudfront.net/cache/width_1080/car/photo.webp'
   );
 });
+
+test('account register, login, logout, and per-user garage isolation work', async () => {
+  const db = openDatabase(':memory:');
+  const now = new Date().toISOString();
+  upsertListing(db, {
+    id: 'test:992gts',
+    source: 'autotempest',
+    source_name: 'AutoTempest',
+    listing_type: 'dealer',
+    title: '2022 Porsche 911 Carrera GTS Cabriolet 7-Speed',
+    url: 'https://example.com/992gts',
+    year: 2022,
+    generation: '992',
+    model: 'Carrera GTS',
+    body_style: 'Cabriolet',
+    transmission: 'Manual',
+    mileage: 7961,
+    price: 173973,
+    posted_at: now,
+  });
+
+  const app = createApp(db, { databaseUrl: '' });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const port = server.address().port;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Register User A
+    const regA = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alex@example.com', password: 'secretpassword', name: 'Alex' }),
+    });
+    assert.equal(regA.status, 201);
+    const cookieA = regA.headers.get('set-cookie').split(';')[0];
+    assert.ok(cookieA.startsWith('p911_session='));
+
+    // 2. Duplicate registration fails
+    const dup = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alex@example.com', password: 'secretpassword' }),
+    });
+    assert.equal(dup.status, 400);
+
+    // 3. Save a 911 to User A's garage
+    const saveA = await fetch(`${base}/api/garage/${encodeURIComponent('test:992gts')}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+      body: JSON.stringify({ status: 'PPI Scheduled', notes: 'Clean DME report', target_price: 168000 }),
+    });
+    assert.equal(saveA.status, 201);
+
+    // 4. Register User B -> User B's garage should NOT see User A's car
+    const regB = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'other@example.com', password: 'otherpassword' }),
+    });
+    assert.equal(regB.status, 201);
+    const cookieB = regB.headers.get('set-cookie').split(';')[0];
+
+    const garageB = await fetch(`${base}/api/garage`, { headers: { Cookie: cookieB } }).then((r) => r.json());
+    assert.equal(garageB.total, 0);
+
+    // 5. Logout User A, verify /api/auth/me returns null, then log back in and confirm saved car is intact
+    await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { Cookie: cookieA } });
+    const meAfterLogout = await fetch(`${base}/api/auth/me`, { headers: { Cookie: cookieA } }).then((r) => r.json());
+    assert.equal(meAfterLogout.user, null);
+
+    // Wrong password rejected
+    const badLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alex@example.com', password: 'wrongpassword' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Correct login restores User A's saved 911
+    const loginA = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alex@example.com', password: 'secretpassword' }),
+    });
+    assert.equal(loginA.status, 200);
+    const newCookieA = loginA.headers.get('set-cookie').split(';')[0];
+    const garageA = await fetch(`${base}/api/garage`, { headers: { Cookie: newCookieA } }).then((r) => r.json());
+    assert.equal(garageA.total, 1);
+    assert.equal(garageA.items[0].id, 'test:992gts');
+    assert.equal(garageA.items[0].garage.notes, 'Clean DME report');
+    assert.equal(garageA.items[0].garage.target_price, 168000);
+  } finally {
+    server.close();
+  }
+});
