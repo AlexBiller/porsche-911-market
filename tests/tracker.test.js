@@ -36,6 +36,10 @@ test('parser extracts year, generation, model, body style, transmission, and mil
   assert.equal(m2.transmission, 'PDK');
   assert.equal(m2.mileage, 8749);
   assert.equal(m2.price, 169900);
+
+  // Dealer names containing "Auto" (e.g. Platinum Auto Haus, Auto Gallery) must not misclassify as PDK
+  const m3 = parseListingMetadata('2022 Porsche 911 Carrera GTS Cabriolet', '$173,973 7,961 mi. Platinum Auto Haus Redondo Beach, CA');
+  assert.equal(m3.transmission, 'Unknown');
 });
 
 test('scoring ranks below-market fixed-price listings higher and flags early auctions', () => {

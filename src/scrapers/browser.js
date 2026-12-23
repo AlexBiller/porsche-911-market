@@ -620,7 +620,7 @@ async function scrapeAutoTempestBrowser(filters = {}) {
           const postedIso = parseListingDate(ad.dateText, nowMs) || parseListingDate(ad.text, nowMs);
           const cleanKey = ad.href.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '_').slice(0, 70);
           const id = `autotempest:${cleanKey}`;
-          const finalTrans = meta.transmission !== 'Unknown' ? meta.transmission : (q.forcedTrans || 'Unknown');
+          const finalTrans = q.forcedTrans || meta.transmission;
           const finalBody = meta.body_style !== 'Coupe' ? meta.body_style : (q.forcedBody || meta.body_style);
 
           byId.set(id, {

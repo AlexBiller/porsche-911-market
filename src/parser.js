@@ -145,7 +145,7 @@ function parseTransmission(text = '', year = null) {
     // Watch out for "7-Speed PDK" already caught above
     return 'Manual';
   }
-  if (/\b(automatic|auto\b|8-speed)\b/i.test(s)) {
+  if (/\b(automatic|auto\s+trans(?:mission)?|8-speed)\b/i.test(s)) {
     if (year && year >= 2009) return 'PDK';
     return 'Tiptronic';
   }
