@@ -67,10 +67,16 @@ function createApp(db, opts = {}) {
 
   app.post('/api/auth/register', async (req, res) => {
     try {
-      const { email, password, name, local_garage: localGarage } = req.body || {};
+      const { email, password, name, local_garage: localGarage, local_hidden: localHidden } = req.body || {};
       const user = await userStore.createUser({ email, password, name });
       const token = await userStore.createSession(user.id);
       setSessionCookie(req, res, token);
+
+      if (Array.isArray(localHidden)) {
+        for (const hid of localHidden) {
+          if (typeof hid === 'string' && hid) await userStore.hideListingForUser(user.id, hid);
+        }
+      }
 
       let importedCount = 0;
       if (localGarage && typeof localGarage === 'object') {
@@ -101,10 +107,16 @@ function createApp(db, opts = {}) {
 
   app.post('/api/auth/login', async (req, res) => {
     try {
-      const { email, password, local_garage: localGarage } = req.body || {};
+      const { email, password, local_garage: localGarage, local_hidden: localHidden } = req.body || {};
       const user = await userStore.authenticateUser({ email, password });
       const token = await userStore.createSession(user.id);
       setSessionCookie(req, res, token);
+
+      if (Array.isArray(localHidden)) {
+        for (const hid of localHidden) {
+          if (typeof hid === 'string' && hid) await userStore.hideListingForUser(user.id, hid);
+        }
+      }
 
       let mergedCount = 0;
       if (localGarage && typeof localGarage === 'object') {
@@ -175,6 +187,7 @@ function createApp(db, opts = {}) {
       listingType,
       q,
       sort = 'newest',
+      showHidden,
     } = req.query;
 
     const parseCsv = (val) =>
@@ -191,6 +204,8 @@ function createApp(db, opts = {}) {
     const allSales = loadAllSales();
     const { userId } = await resolveUserId(req);
     const garageMap = await userStore.getGarageMapForUser(userId);
+    const hiddenSet = await userStore.getHiddenSetForUser(userId);
+    const showingHiddenOnly = showHidden === '1' || showHidden === 'true';
 
     // Score every active listing against the full sales & active comp universe
     const scored = allActive.map((l) => {
@@ -206,6 +221,7 @@ function createApp(db, opts = {}) {
         subgeneration,
         original_msrp: originalMsrp,
         is_saved: Boolean(g),
+        is_hidden: hiddenSet.has(l.id),
         garage: g,
       };
     });
@@ -240,6 +256,7 @@ function createApp(db, opts = {}) {
     };
 
     const filtered = scored.filter((item) => {
+      if (showingHiddenOnly ? !item.is_hidden : item.is_hidden) return false;
       if (yMin && (!item.year || item.year < yMin)) return false;
       if (yMax && (!item.year || item.year > yMax)) return false;
       if (selectedGens.size > 0 && !selectedGens.has(item.subgeneration) && !selectedGens.has(item.generation)) {
@@ -313,6 +330,7 @@ function createApp(db, opts = {}) {
         avg_value_score: avgValueScore,
         new_today: filtered.filter((i) => i.dom_known && i.days_on_market === 0).length,
         saved_count: garageMap.size,
+        hidden_count: hiddenSet.size,
       },
       filter_options: {
         models,
@@ -463,6 +481,39 @@ function createApp(db, opts = {}) {
       const { userId } = await resolveUserId(req);
       await userStore.removeGarageItem(userId, req.params.id);
       res.json({ removed: true });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Per-user hidden listings endpoints
+  app.post('/api/hidden/:id', async (req, res) => {
+    try {
+      const { userId } = await resolveUserId(req);
+      await userStore.hideListingForUser(userId, req.params.id);
+      const hiddenSet = await userStore.getHiddenSetForUser(userId);
+      res.status(201).json({ hidden: true, hidden_count: hiddenSet.size });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/hidden/:id', async (req, res) => {
+    try {
+      const { userId } = await resolveUserId(req);
+      await userStore.unhideListingForUser(userId, req.params.id);
+      const hiddenSet = await userStore.getHiddenSetForUser(userId);
+      res.json({ hidden: false, hidden_count: hiddenSet.size });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/hidden', async (req, res) => {
+    try {
+      const { userId } = await resolveUserId(req);
+      await userStore.unhideAllForUser(userId);
+      res.json({ hidden_count: 0 });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }

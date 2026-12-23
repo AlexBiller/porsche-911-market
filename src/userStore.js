@@ -99,6 +99,13 @@ function createUserStore(sqliteDb, databaseUrl = process.env.DATABASE_URL || '')
         PRIMARY KEY (user_id, listing_id)
       );
       CREATE INDEX IF NOT EXISTS idx_user_garage_user ON user_garage(user_id, saved_at DESC);
+      CREATE TABLE IF NOT EXISTS user_hidden (
+        user_id TEXT NOT NULL,
+        listing_id TEXT NOT NULL,
+        hidden_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, listing_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_hidden_user ON user_hidden(user_id);
     `).catch((err) => {
       console.error('[userStore] Postgres init error:', err.message);
       throw err;
@@ -130,6 +137,13 @@ function createUserStore(sqliteDb, databaseUrl = process.env.DATABASE_URL || '')
         PRIMARY KEY (user_id, listing_id)
       );
       CREATE INDEX IF NOT EXISTS idx_user_garage_user ON user_garage(user_id, saved_at DESC);
+      CREATE TABLE IF NOT EXISTS user_hidden (
+        user_id TEXT NOT NULL,
+        listing_id TEXT NOT NULL,
+        hidden_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, listing_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_hidden_user ON user_hidden(user_id);
     `);
 
     // One-time migration from legacy saved_garage table into user_garage ('guest')
@@ -401,6 +415,53 @@ function createUserStore(sqliteDb, databaseUrl = process.env.DATABASE_URL || '')
     return imported;
   }
 
+  async function getHiddenSetForUser(userId) {
+    await ensureReady();
+    const uid = userId || 'guest';
+    if (usePg) {
+      const res = await pool.query('SELECT listing_id FROM user_hidden WHERE user_id = $1', [uid]);
+      return new Set(res.rows.map((r) => r.listing_id));
+    }
+    const rows = sqliteDb.prepare('SELECT listing_id FROM user_hidden WHERE user_id = ?').all(uid);
+    return new Set(rows.map((r) => r.listing_id));
+  }
+
+  async function hideListingForUser(userId, listingId) {
+    await ensureReady();
+    const uid = userId || 'guest';
+    const now = new Date().toISOString();
+    if (usePg) {
+      await pool.query(
+        'INSERT INTO user_hidden (user_id, listing_id, hidden_at) VALUES ($1, $2, $3) ON CONFLICT (user_id, listing_id) DO NOTHING',
+        [uid, listingId, now]
+      );
+    } else {
+      sqliteDb
+        .prepare('INSERT OR IGNORE INTO user_hidden (user_id, listing_id, hidden_at) VALUES (?, ?, ?)')
+        .run(uid, listingId, now);
+    }
+  }
+
+  async function unhideListingForUser(userId, listingId) {
+    await ensureReady();
+    const uid = userId || 'guest';
+    if (usePg) {
+      await pool.query('DELETE FROM user_hidden WHERE user_id = $1 AND listing_id = $2', [uid, listingId]);
+    } else {
+      sqliteDb.prepare('DELETE FROM user_hidden WHERE user_id = ? AND listing_id = ?').run(uid, listingId);
+    }
+  }
+
+  async function unhideAllForUser(userId) {
+    await ensureReady();
+    const uid = userId || 'guest';
+    if (usePg) {
+      await pool.query('DELETE FROM user_hidden WHERE user_id = $1', [uid]);
+    } else {
+      sqliteDb.prepare('DELETE FROM user_hidden WHERE user_id = ?').run(uid);
+    }
+  }
+
   async function close() {
     if (pool) await pool.end();
   }
@@ -419,6 +480,10 @@ function createUserStore(sqliteDb, databaseUrl = process.env.DATABASE_URL || '')
     updateGarageItem,
     removeGarageItem,
     importGuestSaves,
+    getHiddenSetForUser,
+    hideListingForUser,
+    unhideListingForUser,
+    unhideAllForUser,
     close,
   };
 }

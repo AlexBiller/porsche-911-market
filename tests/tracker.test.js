@@ -364,6 +364,32 @@ test('account register, login, logout, and per-user garage isolation work', asyn
     assert.equal(garageA.items[0].id, 'test:992gts');
     assert.equal(garageA.items[0].garage.notes, 'Clean DME report');
     assert.equal(garageA.items[0].garage.target_price, 168000);
+
+    // 6. Hide listing for User A -> excluded from User A's market, still visible to User B, visible with showHidden=1, and restorable
+    const hideA = await fetch(`${base}/api/hidden/${encodeURIComponent('test:992gts')}`, {
+      method: 'POST',
+      headers: { Cookie: newCookieA },
+    });
+    assert.equal(hideA.status, 201);
+
+    const listA = await fetch(`${base}/api/listings`, { headers: { Cookie: newCookieA } }).then((r) => r.json());
+    assert.equal(listA.total, 0);
+    assert.equal(listA.stats.hidden_count, 1);
+
+    const hiddenA = await fetch(`${base}/api/listings?showHidden=1`, { headers: { Cookie: newCookieA } }).then((r) => r.json());
+    assert.equal(hiddenA.total, 1);
+    assert.equal(hiddenA.listings[0].is_hidden, true);
+
+    const listB = await fetch(`${base}/api/listings`, { headers: { Cookie: cookieB } }).then((r) => r.json());
+    assert.equal(listB.total, 1);
+
+    await fetch(`${base}/api/hidden/${encodeURIComponent('test:992gts')}`, {
+      method: 'DELETE',
+      headers: { Cookie: newCookieA },
+    });
+    const listAAfterUnhide = await fetch(`${base}/api/listings`, { headers: { Cookie: newCookieA } }).then((r) => r.json());
+    assert.equal(listAAfterUnhide.total, 1);
+    assert.equal(listAAfterUnhide.stats.hidden_count, 0);
   } finally {
     server.close();
   }

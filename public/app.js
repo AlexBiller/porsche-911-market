@@ -25,6 +25,9 @@
   let currentUser = null;
   let storageBackend = 'sqlite';
   let authMode = 'login';
+  let showingHiddenOnly = false;
+  let hiddenCount = 0;
+  const HIDDEN_STORAGE_KEY = 'porsche911_hidden_v1';
 
   const $ = (id) => document.getElementById(id);
 
@@ -45,13 +48,42 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
 
-  function showToast(msg) {
+  function showToast(msg, undoFn = null) {
     const t = $('toast');
     if (!t) return;
-    t.textContent = msg;
+    t.innerHTML = '';
+    t.appendChild(document.createTextNode(msg));
+    if (typeof undoFn === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-undo-btn';
+      btn.textContent = 'Undo';
+      btn.addEventListener('click', () => {
+        t.classList.add('hidden');
+        undoFn();
+      });
+      t.appendChild(btn);
+    }
     t.classList.remove('hidden');
     clearTimeout(showToast._timer);
-    showToast._timer = setTimeout(() => t.classList.add('hidden'), 3200);
+    showToast._timer = setTimeout(() => t.classList.add('hidden'), undoFn ? 5500 : 3200);
+  }
+
+  function readLocalHidden() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(HIDDEN_STORAGE_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeLocalHidden(arr) {
+    try {
+      localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify([...new Set(arr)]));
+    } catch {
+      // ignore
+    }
   }
 
   /* ---------------- Filter Persistence (URL + localStorage) ---------------- */
@@ -244,6 +276,7 @@
   async function applyFilters() {
     persistFilters();
     const params = buildQueryParams();
+    if (showingHiddenOnly) params.set('showHidden', '1');
     try {
       const res = await fetch(`/api/listings?${params.toString()}`);
       const data = await res.json();
@@ -277,6 +310,18 @@
     $('kpi-sales').textContent = stats.completed_sales_tracked ?? stats.sales_comps_count ?? '0';
     $('kpi-saved').textContent = stats.saved_count ?? '0';
     $('garage-tab-count').textContent = stats.saved_count ?? '0';
+    hiddenCount = stats.hidden_count ?? 0;
+    const toggleBtn = $('btn-toggle-hidden');
+    if (toggleBtn) {
+      if (hiddenCount > 0 || showingHiddenOnly) {
+        toggleBtn.classList.remove('hidden');
+        toggleBtn.classList.toggle('btn-hidden-active', showingHiddenOnly);
+        toggleBtn.textContent = showingHiddenOnly ? `Back to Market (${hiddenCount} Hidden)` : `Hidden (${hiddenCount})`;
+      } else {
+        toggleBtn.classList.add('hidden');
+        toggleBtn.classList.remove('btn-hidden-active');
+      }
+    }
   }
 
   function renderExternalLinks(links) {
@@ -364,6 +409,9 @@
               <span class="badge badge-source">${esc(item.source_name)}</span>
             </div>
             <div class="media-top-right">
+              <button class="hide-btn ${item.is_hidden ? 'unhide-btn' : ''}" data-hide-id="${esc(item.id)}" data-is-hidden="${item.is_hidden ? '1' : '0'}" title="${item.is_hidden ? 'Restore listing to Live Market' : 'Hide this listing'}" aria-label="${item.is_hidden ? 'Unhide listing' : 'Hide listing'}">
+                ${item.is_hidden ? '↺' : '✕'}
+              </button>
               <button class="heart-btn ${item.is_saved ? 'saved' : ''}" data-save-id="${esc(item.id)}" title="${item.is_saved ? 'Remove from My Garage' : 'Save to My Garage'}" aria-label="Save to My Garage">
                 ${item.is_saved ? '♥' : '♡'}
               </button>
@@ -419,9 +467,38 @@
       });
     });
 
+    grid.querySelectorAll('[data-hide-id]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        toggleHideListing(btn.dataset.hideId, btn.dataset.isHidden === '1');
+      });
+    });
+
     grid.querySelectorAll('[data-comp-id]').forEach((btn) => {
       btn.addEventListener('click', () => openCompDrawer(btn.dataset.compId));
     });
+  }
+
+  async function toggleHideListing(id, isCurrentlyHidden) {
+    try {
+      const res = await fetch(`/api/hidden/${encodeURIComponent(id)}`, {
+        method: isCurrentlyHidden ? 'DELETE' : 'POST',
+      });
+      if (!res.ok) throw new Error('Hide toggle failed');
+      const data = await res.json();
+      const localHidden = readLocalHidden();
+      if (isCurrentlyHidden) {
+        writeLocalHidden(localHidden.filter((x) => x !== id));
+        if (data.hidden_count === 0) showingHiddenOnly = false;
+        showToast('Listing restored to Live Market');
+      } else {
+        writeLocalHidden([...localHidden, id]);
+        showToast('Listing hidden', () => toggleHideListing(id, true));
+      }
+      applyFilters();
+    } catch {
+      showToast('Could not update hidden listings');
+    }
   }
 
   /* ---------------- My Garage (SQLite + localStorage durability) ---------------- */
@@ -1298,6 +1375,7 @@
       const name = $('auth-name').value.trim();
       const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const guestLocal = readLocalGarage(GARAGE_STORAGE_KEY);
+      const localHidden = readLocalHidden();
 
       const submitBtn = $('btn-auth-submit');
       submitBtn.disabled = true;
@@ -1305,7 +1383,7 @@
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, name, local_garage: guestLocal }),
+          body: JSON.stringify({ email, password, name, local_garage: guestLocal, local_hidden: localHidden }),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -1342,6 +1420,12 @@
       await applyFilters();
       if ($('tab-garage')?.classList.contains('active')) await loadGarage();
       showToast('Signed out');
+    });
+
+    // Toggle hidden listings view
+    $('btn-toggle-hidden')?.addEventListener('click', () => {
+      showingHiddenOnly = !showingHiddenOnly;
+      applyFilters();
     });
 
     // Sales filters
