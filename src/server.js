@@ -33,6 +33,7 @@ const SOURCE_DISPLAY_NAMES = {
   cars_and_bids: 'Cars & Bids',
   truecar: 'TrueCar',
   dupont_registry: 'duPont REGISTRY',
+  classic_com: 'CLASSIC.COM',
   cargurus: 'CarGurus',
   hemmings: 'Hemmings',
   elferspot: 'Elferspot',

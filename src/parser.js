@@ -134,6 +134,9 @@ function parseBodyStyle(text = '') {
   if (/\bspeedster\b/i.test(s)) return 'Speedster';
   if (/\btarga\b/i.test(s)) return 'Targa';
   if (/\b(cabriolet|cabrio|convertible|spyder|roadster|\bcab\b)\b/i.test(s)) return 'Cabriolet';
+  // Decode Porsche 911 VIN body code when title omits body style (WP0CB = Cabriolet, WP0BB = Targa)
+  if (/\bWP0CB[A-Z0-9]{12}\b/i.test(s)) return 'Cabriolet';
+  if (/\bWP0BB[A-Z0-9]{12}\b/i.test(s)) return 'Targa';
   return 'Coupe';
 }
 
@@ -199,7 +202,9 @@ function parseListingMetadata(title, extraText = '', overrides = {}) {
   const generation = overrides.generation || inferGeneration(year, combined);
   const subgeneration = overrides.subgeneration || inferSubgeneration(year, generation, combined);
   const model = overrides.model || parseModel(title, year) || parseModel(combined, year);
-  const body_style = overrides.body_style || parseBodyStyle(title) || parseBodyStyle(combined);
+  const titleBody = parseBodyStyle(title);
+  const body_style =
+    overrides.body_style || (titleBody !== 'Coupe' ? titleBody : parseBodyStyle(combined));
   const transmission =
     overrides.transmission && overrides.transmission !== 'Unknown'
       ? overrides.transmission

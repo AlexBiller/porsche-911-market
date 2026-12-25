@@ -40,6 +40,11 @@ test('parser extracts year, generation, model, body style, transmission, and mil
   // Dealer names containing "Auto" (e.g. Platinum Auto Haus, Auto Gallery) must not misclassify as PDK
   const m3 = parseListingMetadata('2022 Porsche 911 Carrera GTS Cabriolet', '$173,973 7,961 mi. Platinum Auto Haus Redondo Beach, CA');
   assert.equal(m3.transmission, 'Unknown');
+
+  // Porsche VIN body code (WP0CB = Cabriolet, WP0BB = Targa) resolves body style when omitted from title
+  const m4 = parseListingMetadata('2023 Porsche 911 Carrera 4 GTS', '7k mi Manual WP0CB2A95PS247982 PurMotive');
+  assert.equal(m4.body_style, 'Cabriolet');
+  assert.equal(m4.transmission, 'Manual');
 });
 
 test('scoring ranks below-market fixed-price listings higher and flags early auctions', () => {
